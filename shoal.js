@@ -1,9 +1,10 @@
+import { currents } from "./currents.js";
 import { school } from "./school.js";
 import { portal } from "./portal.js";
 import { reef } from "./reef.js";
 // Sample the guiding current at equal distances along both lobes.
 const tau = 2 * Math.PI;
-function outline() {
+export function outline() {
   const points = [];
   let length = 0;
   for (let i = 0; i <= 1000; i++) {
@@ -29,10 +30,12 @@ function outline() {
 }
 const smooth = (x) => x * x * (3 - 2 * x);
 const clamp = (x) => Math.max(0, Math.min(1, x));
-export function shoal(canvas, ocean, reduced) {
+export function shoal(canvas, ocean, reduced, level) {
   const g = canvas.getContext("2d"),
     layer = document.querySelector("#reef");
   if (!g) return () => {};
+  const field = currents();
+  let proximity = 0;
   const curve = outline(),
     flock = school(curve),
     fish = flock.fish;
@@ -64,13 +67,18 @@ export function shoal(canvas, ocean, reduced) {
   const front = document.querySelector(".front");
   const deep = () => document.body.classList.contains("deep");
   function size() {
-    const d = Math.min(1.7, devicePixelRatio);
+    const d = Math.min(
+      1.65,
+      devicePixelRatio,
+      1920 / Math.max(1, window.innerWidth),
+    );
     w = deep() ? canvas.clientWidth : front.clientWidth;
     h = deep() ? canvas.clientHeight : front.clientHeight;
     if (!w || !h) return;
-    canvas.width = w * d;
-    canvas.height = h * d;
-    g.setTransform(d, 0, 0, d, 0, 0);
+    const pd = renderer ? Math.min(d, 1200 / Math.max(w, h)) : d;
+    canvas.width = w * pd;
+    canvas.height = h * pd;
+    g.setTransform(pd, 0, 0, pd, 0, 0);
     renderer?.resize(w, h, d);
   }
   const observer = new ResizeObserver(() => {
@@ -79,10 +87,32 @@ export function shoal(canvas, ocean, reduced) {
   });
   observer.observe(canvas);
   observer.observe(front);
-  renderer = reef(layer, fish);
+  renderer = reef(layer, fish, field, canvas);
+  if (renderer) canvas.style.visibility = "hidden";
+  // A reduced-motion view renders once after both image textures decode.
+  Promise.all([
+    document.querySelector(".art").decode(),
+    document.querySelector("#waterPlate").decode(),
+  ])
+    .then(() => {
+      if (!frame) frame = requestAnimationFrame(paint);
+    })
+    .catch(() => {});
+  function disturb(e) {
+    if (reduced.matches) return;
+    const box = (deep() ? canvas : front).getBoundingClientRect();
+    const u = (e.clientX - box.left) / box.width,
+      v = (e.clientY - box.top) / box.height;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1)
+      field.touch(u, v, e.type === "pointerdown");
+  }
+  for (const element of [front, ocean]) {
+    element.addEventListener("pointerdown", disturb);
+    element.addEventListener("pointermove", disturb);
+  }
   function mount() {
     const fishCanvas = renderer ? layer : canvas;
-    if (deep()) document.querySelector("main").before(fishCanvas);
+    if (deep()) document.querySelector(".shade").before(fishCanvas);
     else front.prepend(fishCanvas);
     fishCanvas.style.opacity = 1;
     size();
@@ -191,6 +221,53 @@ export function shoal(canvas, ocean, reduced) {
     const flowX = flow("x", x0),
       flowY = flow("y", y0);
     center = { x: x0, y: y0 };
+    const joints =
+      renderer?.pose(t, w, h, depth, dt, proximity, reduced.matches, !deep()) ||
+      [];
+    let reach = 0;
+    // Keep the free swimmers in different depth bands. A fish close to the
+    // swimmer steers around a limb; a distant one can pass behind it.
+    const visible = deep() ? (w < 650 ? 8 : 13) : 5;
+    for (const [i, f] of fish.entries()) {
+      const rank = fish.length - i - 1;
+      const x = x0 + radius * f.rx,
+        y = y0 + radius * f.ry;
+      const [wx, wy] = field.sample(x / w, y / h);
+      f.distance =
+        rank < visible
+          ? clamp(1 - rank / visible + (f.z - f.base) * 0.85)
+          : f.z;
+      f.externalX = 0.095 * wx;
+      f.externalY = 0.095 * wy;
+      if (!Number.isFinite(x) || depth > 0.75 || rank >= visible) continue;
+      const waterInfluence = 1 - smooth(clamp(depth / 0.64));
+      const point = field.pointer;
+      const avoid = (xx, yy, r, strength) => {
+        const dx = (x - xx) / r,
+          dy = (y - yy) / r,
+          d = Math.hypot(dx, dy);
+        if (d >= 1) return;
+        const force = ((1 - d) ** 2 * strength * waterInfluence) / (0.05 + d);
+        f.externalX += force * (dx - 0.33 * dy);
+        f.externalY += force * (dy + 0.33 * dx);
+      };
+      avoid(point.x * w, point.y * h, radius * 0.72, point.strength * 1.16);
+      let most = 0;
+      for (const joint of joints) {
+        const gap = Math.abs(f.distance * 310 - joint.zw);
+        const range = joint.radius + radius * 0.29;
+        const influence = clamp(1 - gap / 92);
+        if (gap < 92) avoid(joint.sx, joint.sy, range, influence * 0.81);
+        if (joint.left > 0.7 || joint.right > 0.7)
+          most = Math.max(
+            most,
+            clamp(1 - Math.hypot(x - joint.sx, y - joint.sy) / (range * 1.5)) *
+              (0.25 + 0.75 * influence),
+          );
+      }
+      reach += most * waterInfluence;
+    }
+    proximity = Math.min(1.5, reach);
     for (let i = 0; i < steps; i++)
       flock.step(
         t,
@@ -213,14 +290,24 @@ export function shoal(canvas, ocean, reduced) {
       );
       const near = rank < visible ? 1 : fade;
       const distance = rank < visible ? 1 - rank / visible : 0;
-      const scale = 1 + (1 - depth) * (0.05 + 1.03 * distance);
+      const scale = 1 + (1 - depth) * (0.02 + 0.66 * distance);
       f.clarity =
         (0.26 + 0.74 * f.z) * (1 - (1 - depth) * 0.52 * (1 - distance));
       f.len = radius * f.length * (0.86 + 0.13 * f.z) * near * scale;
       if (f.len < 0.5) f.x = -500;
+      if (f.len > 12 && !reduced.matches && rank < visible) {
+        const tailX =
+          (f.x - 0.43 * f.len * Math.cos(f.yaw) * Math.cos(f.pitch)) / w;
+        const tailY = (f.y - 0.43 * f.len * Math.sin(f.pitch)) / h;
+        const impulse =
+          0.031 * Math.sin(f.tail) * (0.38 + f.effort) * Math.min(2, dt * 60);
+        field.push(tailX, tailY, 0.026, impulse);
+      }
     }
-    if (renderer) renderer.paint(t, h);
-    else {
+    if (renderer) {
+      field.update(reduced.matches ? 0 : dt, w, h);
+      renderer.paint(t, h, { depth, dt, level: level(), sleeve: !deep() });
+    } else {
       g.globalCompositeOperation = "source-over";
       for (const f of fish) {
         g.save();

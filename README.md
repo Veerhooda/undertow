@@ -24,6 +24,12 @@ Select **Dedicate**, write a short note and choose its reveal time. Preview it o
 - The waveform uses 12 RMS samples per second measured from the MP3 with FFmpeg and Python. The WebGL fragment shader reads those same levels at the playhead. A regular image stays underneath if WebGL is unavailable.
 - Drag the exposed vinyl to seek. One revolution moves thirty seconds through the song. On phones the record slides up from behind the sleeve, leaving the full width for the waveform.
 
+## How the scene works
+
+The sleeve and the underwater view use the same Three.js scene. A mesh fitted to the original swimmer image lets the limbs, hair and fabric drift over a separate water background. Fish share its depth buffer and steer around nearby parts of the body. Tail beats, hand movements and pointer gestures disturb a damped wave grid. A final shader uses the grid to refract the scene.
+
+Run `npm test` to check the wave response and sample the distribution of the school during a sustained dive on phone and desktop layouts.
+
 ## Production
 
 Built with Codex, vanilla JavaScript, Vite, GSAP, Lucide, Web Audio and WebGL. Fontsource serves Bodoni Moda, Anton, Manrope and IBM Plex Mono locally. The instrumental and visual assets were generated for this concept with OpenAI Sound and ImageGen respectively.

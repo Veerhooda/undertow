@@ -1239,3 +1239,9 @@ h1 {
 .front {
   overflow: hidden;
 }
+.front #reef {
+  mask-image: none;
+}
+.deep:has(.letter:not([hidden])) #reef {
+  mask-image: none;
+}

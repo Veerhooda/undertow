@@ -1,3 +1,4 @@
+import { water } from "./water.js";
 import {
   WebGLRenderer,
   Scene,
@@ -119,10 +120,17 @@ void main(){
  vec3 top=up*cos(bank)+side*sin(bank);
  vec3 flank=side*cos(bank)-up*sin(bank);
  float x=shape.x;
+ float tip=clamp((-x-.16)*2.9,0.,1.);
+ float lateral=sin(motion.x-.9+5.1*x);
+ float flutter=sin(motion.x*.87+shape.y*7.+shape.z*8.);
+ float turn=bank*.32;
  float flex=sin(motion.x+6.4*x)*motion.y;
  float bend=flex*pow(max(.0,.29-x),2.);
  if(shape.w>.5) bend+=.025*sin(motion.x*.73+shape.y*13.+shape.z*12.)*smoothstep(.1,.52,abs(x)+abs(shape.y));
- vec3 p=vec3(x+.48*abs(bend)*abs(flex),shape.y,shape.z+bend);
+ bend+=turn*(x-.2)*(x-.2);
+ float fin=shape.w>2.5?max(0.,.21-x)*.19:0.;
+ vec3 p=vec3(x+.36*abs(bend)*abs(flex),shape.y*(1.+.10*tip*flutter)+fin*flutter,shape.z+bend+fin*lateral+.029*tip*flutter);
+ p.y*=.93+.05*motion.w;
  world=pose.xyz+(f*p.x+top*p.y+flank*p.z)*pose.w;
  gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
  body=shape;
@@ -131,6 +139,9 @@ void main(){
 }`;
 const fragmentShader = `
 uniform float t;
+ uniform float depth;
+ uniform vec2 viewport;
+ uniform sampler2D backdrop;
 varying vec4 body;
 varying vec3 world;
 varying float clarity;
@@ -141,24 +152,37 @@ void main(){
  if(n.z<0.)n=-n;
  float x=body.x,y=body.y;
  float h=y/max(.07,.208-.98*(x-.116)*(x-.116));
- float sun=sin(world.x*.019+sin(world.y*.039+t*.8)+t*.64);
- vec3 lamp=normalize(vec3(-.3+.32*sun,.91,.48));
+ vec2 uv=vec2(world.x/viewport.x,1.-world.y/viewport.y);
+ float ratio=viewport.x/viewport.y;
+ float k=ratio/(1672./941.);
+ vec2 crop=vec2(min(1.,k),min(1.,1./k));
+ vec2 at=(1.-crop)*vec2(ratio<=1.?.79:.70,.5)+uv*crop;
+ vec3 behind=texture2D(backdrop,at).rgb;
+ vec2 q=uv*vec2(ratio,1.);
+ float swirl=sin(q.y*19.+t*.82+sin(q.x*12.-t*.57));
+ float sun=sin(q.y*31.+t*.53+3.*swirl+sin(34.*q.x+t*.77));
+ vec3 lamp=normalize(vec3((.78-at.x)*1.45,.88,-.31+.2*sun));
  float diffuse=max(0.,dot(n,lamp));
- float spec=pow(max(0.,dot(n,normalize(lamp+vec3(0.,0.,1.)))),17.);
- vec3 base=mix(vec3(1.,.64,.22),vec3(1.,.29,.019),smoothstep(-.93,.12,h));
- base=mix(base,vec3(.95,.115,.014),smoothstep(.09,.96,h));
- float row=floor(y*34.);
- vec2 tile=fract(vec2(x*29.+.5*mod(row,2.),y*34.))-.5;
+ float spec=pow(max(0.,dot(n,normalize(lamp+vec3(0.,0.,1.)))),21.);
+ float rim=pow(1.-max(0.,n.z),2.1);
+ float caustic=pow(.5+.5*sun,5.)*.33;
+ float light=.77+.38*behind.g+.17*(1.-uv.y);
+ light=mix(light,1.11,depth);
+ vec3 base=mix(vec3(.92,.51,.19),vec3(.94,.245,.032),smoothstep(-.93,.21,h));
+ base=mix(base,vec3(.79,.119,.017),smoothstep(.04,.96,h));
+ float row=floor(y*38.);
+ vec2 tile=fract(vec2(x*31.+.5*mod(row,2.),y*38.))-.5;
  float arc=1.-smoothstep(.018,.16,abs(length(tile+vec2(.16,0.))-.49));
- float scales=arc*smoothstep(.025,.052,poseSize)*(1.-smoothstep(.19,.25,x));
- vec3 lit=base*(.78+.34*diffuse+.12*sun)*luster+vec3(1.,.71,.32)*(.31*spec+scales*(.13+.25*spec));
+ float scales=arc*smoothstep(.025,.083,poseSize)*(1.-smoothstep(.19,.25,x));
+ vec3 lit=base*(.65+.60*diffuse+caustic)*luster+vec3(1.,.79,.47)*(.4*spec+scales*(.048+.18*spec));
+ lit+=vec3(.57,.86,.83)*rim*(.065+.43*diffuse);
  float alpha=1.;
  if(body.w>.5){
   float edge=body.w<1.5?smoothstep(.19,.50,-x):smoothstep(.135,.341,abs(y));
   float rays=body.w<1.5?atan(y+.001,-x-.105):x-y*.47;
   float rib=.5+.5*cos(rays*(body.w<1.5?58.:240.));
   lit=mix(vec3(1.,.33,.065),vec3(.98,.82,.62),edge)*(.71+.26*rib+.16*diffuse);
-  alpha=.89-.51*edge+.11*rib;
+  alpha=.57-.40*edge+.14*rib;
  }else{
   float eye=length(vec2(x-.354,y-.026));
   lit*=1.-.32*(1.-smoothstep(.003,.012,abs(x-.265+2.2*y*y)))*(1.-smoothstep(.072,.13,abs(y)));
@@ -166,10 +190,14 @@ void main(){
   lit=mix(lit,vec3(.049,.024,.016),1.-smoothstep(.027,.036,eye));
   lit+=vec3(.98)*(1.-smoothstep(.004,.011,length(vec2(x-.363,y-.039))));
  }
- vec3 water=vec3(.014,.11,.168);
- gl_FragColor=vec4(mix(water,lit,clarity),alpha);
+ vec3 ambient=mix(behind,vec3(.012,.105,.167),smoothstep(.02,.84,depth));
+ float haze=clamp(1.-clarity,0.,1.);
+ vec3 transmission=exp(-vec3(.76,.45,.27)*(.17+.6*haze+.21*uv.y));
+ vec3 color=lit*transmission*light+ambient*(.09+.41*haze)+vec3(.003,.044,.067);
+ color+=vec3(.155,.066,.014)*depth;
+ gl_FragColor=vec4(color,alpha*(.96-.34*haze));
 }`;
-export function reef(canvas, fish) {
+export function reef(canvas, fish, field, portal) {
   const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
   if (!context) return null;
   const renderer = new WebGLRenderer({
@@ -181,6 +209,7 @@ export function reef(canvas, fish) {
   const scene = new Scene(),
     camera = new OrthographicCamera(0, 1, 1, 0, 1, 3000);
   camera.position.z = 1500;
+  const sea = water(renderer, scene, field, portal);
   const geo = anatomy();
   geo.instanceCount = fish.length;
   function attribute(name) {
@@ -199,23 +228,32 @@ export function reef(canvas, fish) {
     fragmentShader,
     side: DoubleSide,
     transparent: true,
-    uniforms: { t: { value: 0 } },
+    uniforms: {
+      t: { value: 0 },
+      viewport: { value: [1, 1] },
+      depth: { value: 0 },
+      backdrop: { value: sea.background },
+    },
   });
   mat.forceSinglePass = true;
   const mesh = new Mesh(geo, mat);
   mesh.frustumCulled = false;
   scene.add(mesh);
   return {
+    pose: sea.swimmer.pose,
     resize(w, h, d) {
+      mat.uniforms.viewport.value = [w, h];
+      sea.resize(w, h, d);
       renderer.setPixelRatio(d);
       renderer.setSize(w, h, false);
       camera.right = w;
       camera.top = h;
       camera.updateProjectionMatrix();
     },
-    paint(t, h) {
+    paint(t, h, state) {
+      mat.uniforms.depth.value = state.depth;
       fish.forEach((f, i) => {
-        pose.setXYZW(i, f.x, h - f.y, f.z * 310, f.len);
+        pose.setXYZW(i, f.x, h - f.y, f.distance * 310, f.len);
         course.setXYZW(
           i,
           Math.cos(f.pitch) * Math.cos(f.yaw),
@@ -227,7 +265,7 @@ export function reef(canvas, fish) {
       });
       pose.needsUpdate = course.needsUpdate = motion.needsUpdate = true;
       mat.uniforms.t.value = t;
-      renderer.render(scene, camera);
+      sea.render(camera, t, state);
     },
   };
 }

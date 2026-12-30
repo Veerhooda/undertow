@@ -2,9 +2,8 @@
 // A weak current guides the school; local steering determines its shape.
 const tau = Math.PI * 2;
 const limit = (n, min, max) => Math.max(min, Math.min(max, n));
-export function school(curve) {
-  const count = 92,
-    rand = Math.random;
+export function school(curve, rand = Math.random) {
+  const count = 92;
   const fish = Array.from({ length: count }, (_, i) => {
     const z = rand(),
       phase = rand() * tau;
@@ -80,6 +79,20 @@ export function school(curve) {
           nearest = j;
         }
       }
+      f.nearest = nearest;
+      f.distance2 = best;
+    }
+    for (const f of fish) {
+      const nearest = f.nearest,
+        best = f.distance2;
+      let pressure = 0;
+      if (descending) {
+        for (const b of fish) {
+          if (f === b) continue;
+          const delta = ((nearest - b.nearest + 1080) % 720) - 360;
+          pressure += (delta * Math.exp((-delta * delta) / 4200)) / 32;
+        }
+      }
       const look =
         curve[(nearest + 19 + Math.round(f.length * 30)) % curve.length];
       const group = f.group * 1.86;
@@ -129,6 +142,12 @@ export function school(curve) {
       );
       tx *= k;
       ty *= k;
+      if (descending) {
+        const a = curve[(nearest + 11) % 720].a;
+        const force = limit(pressure * 0.049, -0.28, 0.61);
+        tx += Math.cos(a) * force;
+        ty += Math.sin(a) * force;
+      }
       // Cruise in both directions, banking before the edge of the water.
       if (f.rx * f.dir > width * 0.94) f.dir *= -1;
       const current = f.dir * pace * (0.73 + 0.18 * Math.sin(group + t * 0.49));
@@ -153,9 +172,11 @@ export function school(curve) {
         (drift + escape * 0.87 * Math.sin(group + f.phase * 0.3)) * (1 - pull);
       if (!pull)
         ty +=
-          0.29 * Math.sin(f.phase) * Math.abs(Math.sin(t * 0.38 + group)) -
+          0.14 * Math.sin(f.phase) * Math.abs(Math.sin(t * 0.38 + group)) -
           0.63 * Math.sign(f.ry) * Math.max(0, Math.abs(f.ry) - height * 0.73);
       const align = n ? 0.23 : 0;
+      tx += f.externalX || 0;
+      ty += f.externalY || 0;
       f.ax =
         flowX * (0.46 + f.cruise * 0.67) +
         tx * (1 - align) +
@@ -167,7 +188,7 @@ export function school(curve) {
         (n ? (my / n) * align : 0) +
         ay * 0.37;
       f.az =
-        (f.base - f.z) * 1.35 + 0.12 * Math.cos(t * 0.94 + f.phase) + az * 0.5;
+        (f.base - f.z) * 1.35 + 0.082 * Math.cos(t * 0.94 + f.phase) + az * 0.5;
       f.effort += dt * 4 * (burst - f.effort);
     }
     for (const f of fish) {
@@ -190,15 +211,22 @@ export function school(curve) {
       // through the vertical so the dorsal fin cannot suddenly switch sides.
       const horizontal = Math.hypot(f.vx, f.vz);
       const turn = Math.atan2(f.vz, f.vx) - f.yaw;
-      const maxYaw = dt * (3.1 + 3.2 * f.effort);
+      const maxYaw = dt * (1.95 + 1.68 * f.effort);
       if (horizontal > 0.028)
         f.yaw += limit(
-          Math.atan2(Math.sin(turn), Math.cos(turn)),
+          Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 8)),
           -maxYaw,
           maxYaw,
         );
-      f.pitch += limit(Math.atan2(f.vy, horizontal) - f.pitch, -dt * 4, dt * 4);
-      f.tail += dt * f.stroke * (0.49 + f.effort + 0.44 * Math.abs(f.bank));
+      const targetPitch = limit(Math.atan2(f.vy, horizontal), -1.34, 1.34);
+      f.pitch += (targetPitch - f.pitch) * (1 - Math.exp(-dt * 5.7));
+      f.tail +=
+        dt *
+        f.stroke *
+        (0.42 +
+          f.effort +
+          0.56 * Math.abs(f.bank) +
+          0.18 * Math.hypot(f.vx, f.vy));
     }
   }
   return { fish, step, reset };
