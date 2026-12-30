@@ -129,7 +129,13 @@ $("#immerse").onclick = () => {
   if (deep && audio.paused) toggle();
 };
 document.addEventListener("keydown", (e) => {
-  if (modal.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (
+    document.querySelector("dialog[open]") ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey
+  )
+    return;
   if (e.code === "Escape" && document.body.classList.contains("deep"))
     $("#immerse").click();
   if (e.code === "Space" && !e.target.closest("button,a,input")) {
@@ -158,7 +164,7 @@ modal.onclick = (e) => {
 const shareURL =
   location.protocol === "file:" || location.hostname === "localhost"
     ? "https://veerhooda.github.io/undertow/"
-    : location.href;
+    : location.href.split("#")[0];
 const message = encodeURIComponent("Undertow by Nera — " + shareURL);
 $("#wa").href = "https://wa.me/?text=" + message;
 $("#mail").href = "mailto:?subject=Undertow%20by%20Nera&body=" + message;
@@ -394,7 +400,14 @@ window.addEventListener("blur", () => {
   if (target) diving(false);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (
+    document.querySelector("dialog[open]") ||
+    e.repeat ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey
+  )
+    return;
   if (
     e.code === "KeyD" ||
     (e.target === dive && ["Space", "Enter"].includes(e.code))
@@ -409,3 +422,115 @@ document.addEventListener("keyup", (e) => {
 $("#immerse").addEventListener("click", () => {
   if (!document.body.classList.contains("deep")) diving(false);
 });
+
+// A dedication travels in the fragment. Never inject sender text as HTML.
+const post = $("#post"),
+  compose = $("#compose"),
+  moment = $("#moment"),
+  letter = $(".letter");
+let note = null,
+  previewing = false;
+const timing = () => ($("#stampTime").value = clock(+moment.value));
+moment.oninput = timing;
+function openPost(gift) {
+  compose.hidden = !!gift;
+  $("#invite").hidden = !gift;
+  $("#postTitle").textContent = gift ? "For " + gift.to : "For someone";
+  post.showModal();
+  if (gift) $("#listen").focus();
+}
+$("#dedicate").onclick = () => {
+  if (!$("#words").value) moment.value = Math.round(audio.currentTime) || 15;
+  timing();
+  openPost();
+};
+$("#cancel").onclick = () => post.close();
+function showNote() {
+  const reveal = !!note && audio.currentTime >= note.at;
+  if (reveal === !letter.hidden) return;
+  letter.hidden = !reveal;
+  if (reveal && !reduced.matches)
+    gsap.fromTo(
+      ".letter > *",
+      { opacity: 0, y: 12 },
+      { opacity: 1, y: 0, duration: 1.15, stagger: 0.38, ease: "power2.out" },
+    );
+}
+function playNote(item, preview) {
+  previewing = preview;
+  note = item;
+  post.close();
+  $(".letter span").textContent = "For " + item.to;
+  $(".letter p").textContent = item.words;
+  $(".letter small").textContent = item.from ? "— " + item.from : "";
+  audio.currentTime = item.at - 5;
+  showNote();
+  if (!document.body.classList.contains("deep")) $("#immerse").click();
+  if (preview) {
+    $("#immerse").setAttribute("aria-label", "Return to dedication");
+    $("#immerse span").textContent = "Edit note";
+  }
+}
+audio.addEventListener("timeupdate", showNote);
+$("#immerse").addEventListener("click", () => {
+  if (!note || document.body.classList.contains("deep")) return;
+  note = null;
+  showNote();
+  if (previewing) {
+    audio.pause();
+    openPost();
+  }
+  previewing = false;
+});
+compose.onsubmit = async (e) => {
+  e.preventDefault();
+  const item = {
+    to: $("#to").value.trim(),
+    from: $("#from").value.trim(),
+    words: $("#words").value.trim(),
+    at: +moment.value,
+  };
+  if (!item.to || !item.words) {
+    $(item.to ? "#words" : "#to").focus();
+    return;
+  }
+  if (e.submitter === $("#preview")) return playNote(item, true);
+  const payload = btoa(
+    String.fromCharCode(...new TextEncoder().encode(JSON.stringify(item))),
+  );
+  const url = shareURL + "#for=" + payload;
+  try {
+    await navigator.clipboard.writeText(url);
+    $("#make").textContent = "Link copied ✓";
+    setTimeout(() => ($("#make").textContent = "Copy dedication link"), 2500);
+  } catch {
+    window.prompt("Copy your dedication link", url);
+  }
+};
+function readGift() {
+  if (!location.hash.startsWith("#for=")) return;
+  try {
+    if (location.hash.length > 2200) throw Error();
+    const gift = JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.from(atob(location.hash.slice(5)), (c) => c.charCodeAt(0)),
+      ),
+    );
+    if (
+      !Number.isInteger(gift.at) ||
+      gift.at < 5 ||
+      gift.at > 108 ||
+      !["to", "from", "words"].every(
+        (k) =>
+          typeof gift[k] === "string" &&
+          gift[k].length <= (k === "words" ? 140 : 24),
+      )
+    )
+      throw Error();
+    $("#listen").onclick = () => playNote(gift, false);
+    openPost(gift);
+  } catch {
+    toast("This note link is incomplete.");
+  }
+}
+readGift();

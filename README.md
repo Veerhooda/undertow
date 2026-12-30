@@ -10,6 +10,10 @@ A mobile-first release page for a fictional artist, Nera, on Low Tide Records. P
 
 Use Node.js 22.12+ and npm. Run `npm ci` followed by `npm run dev`. Open the URL printed by Vite. For a production check, run `npm run build` and then `npm run preview`. The static site in `dist/` uses relative paths.
 
+## Song dedications
+
+Select **Dedicate**, write a short note and choose its reveal time. Preview it or copy the link. The recipient starts playback five seconds before the cue. The message lives in the URL fragment. Anyone with the link can read it, so keep sensitive information out. The regular Share button links to the song alone.
+
 ## Listening notes
 
 - Flip the sleeve to reveal five chapter cues. Select a title to play from that point in the same recording.
