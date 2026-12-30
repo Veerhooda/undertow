@@ -17,7 +17,7 @@ Select **Dedicate**, write a short note and choose its reveal time. Preview it o
 ## Listening notes
 
 - Flip the sleeve to reveal five chapter cues. Select a title to play from that point in the same recording.
-- In immersive mode, hold the water or press D to descend. Hold for about four seconds to reach 40 metres. A school of luminous fish gathers into a heart. Keep holding and move to guide it. The Web Audio filter softens the high frequencies and introduces an echo on the way down. Release to scatter the fish and restore the full mix. The depth is an artistic control, not a physical measurement.
+- In immersive mode, hold the water or press D to descend. Hold for about four seconds to reach 40 metres. Three schools of reef fish gather into a beating heart. Three.js renders curved fish bodies with animated tails, using a generated texture atlas. A Canvas fallback handles browsers without WebGL 2. Keep holding and move to guide it. The Web Audio filter softens the high frequencies and introduces an echo on the way down. Release to scatter the fish and restore the full mix. The depth is an artistic control, not a physical measurement.
 
 - Enter immersive mode and tap the water or move the pointer to send a ripple through the cover. Immersive mode clears the type and increases the refraction. Escape brings the interface back.
 - Space toggles playback from the page. Tab to the waveform and use the arrow keys to seek. Reduced-motion settings keep the cover still.
@@ -26,6 +26,6 @@ Select **Dedicate**, write a short note and choose its reveal time. Preview it o
 
 ## Production
 
-Built with Codex, vanilla JavaScript, Vite, GSAP, Lucide, Web Audio and WebGL. Fontsource serves Bodoni Moda, Anton, Manrope and IBM Plex Mono locally. The instrumental and cover were generated for this concept with OpenAI Sound and ImageGen respectively.
+Built with Codex, vanilla JavaScript, Vite, GSAP, Lucide, Web Audio and WebGL. Fontsource serves Bodoni Moda, Anton, Manrope and IBM Plex Mono locally. The instrumental and visual assets were generated for this concept with OpenAI Sound and ImageGen respectively.
 
 Next I’d add a release editor that generates the waveform and lets a label set separate desktop and phone focal points for each new cover.
