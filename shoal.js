@@ -185,8 +185,9 @@ export function shoal(canvas, ocean, reduced, level) {
         radius,
       ) || [];
     const palms = joints.filter((j) => j.hand);
+    const capsules = joints.capsules || [];
     // Keep the free swimmers in different depth bands. A fish close to the
-    // swimmer steers around a limb; a distant one can pass behind it.
+    // swimmer steers smoothly around full limb capsules so it never clips into skin!
     const visible = deep() ? (w < 650 ? 8 : 13) : 5;
     for (const [i, f] of fish.entries()) {
       const rank = fish.length - i - 1;
@@ -208,34 +209,55 @@ export function shoal(canvas, ocean, reduced, level) {
           dy = (y - yy) / r,
           d = Math.hypot(dx, dy);
         if (d >= 1) return;
-        const force = ((1 - d) ** 2 * strength * waterInfluence) / (0.05 + d);
-        f.externalX += force * (dx - 0.33 * dy);
-        f.externalY += force * (dy + 0.33 * dx);
+        const force = ((1 - d) ** 2 * strength * waterInfluence) / (0.04 + d);
+        f.externalX += force * (dx - 0.35 * dy);
+        f.externalY += force * (dy + 0.35 * dx);
       };
       avoid(point.x * w, point.y * h, radius * 0.72, point.strength * 1.16);
       const hand = palms[rank % 2];
       if (hand && rank >= 1 && rank <= (visible > 6 ? 4 : 2)) {
         const a =
-          t * (0.83 + 0.1 * rank) +
-          rank * 1.42 +
-          0.38 * Math.sin(t * 0.62 + rank);
-        const span = 0.41 + 0.1 * Math.cos(t * 0.81 + rank);
+          t * (0.76 + 0.1 * rank) +
+          rank * 1.48 +
+          0.38 * Math.sin(t * 0.58 + rank);
+        const span = 0.52 + 0.12 * Math.cos(t * 0.74 + rank);
         f.handDrive = {
-          x: (hand.sx - x0) / radius + span * Math.cos(a) - 0.09,
-          y: (hand.sy - y0) / radius + span * 0.74 * Math.sin(a),
-          z: hand.zw / 310 + 0.22 * Math.sin(a + 0.86),
+          x: (hand.sx - x0) / radius + span * Math.cos(a) - 0.15,
+          y: (hand.sy - y0) / radius + span * 0.72 * Math.sin(a),
+          z: hand.zw / 310 + 0.28 * Math.sin(a + 0.92),
           weight:
-            waterInfluence * (0.68 + 0.29 * Math.sin(t * 0.53 + rank * 2.8)),
+            waterInfluence * (0.64 + 0.28 * Math.sin(t * 0.48 + rank * 2.7)),
         };
         const swimDepth = clamp(f.distance + (f.z - f.base) * 0.34);
         f.distance =
-          swimDepth + (f.handDrive.z - swimDepth) * waterInfluence * 0.77;
+          swimDepth + (f.handDrive.z - swimDepth) * waterInfluence * 0.72;
       }
-      for (const joint of joints) {
-        const gap = Math.abs(f.distance * 310 - joint.zw);
-        const range = joint.radius + radius * 0.29;
-        const influence = clamp(1 - gap / 92);
-        if (gap < 92) avoid(joint.sx, joint.sy, range, influence * 0.81);
+      // Continuous capsule avoidance eliminates arm/forearm/chest fish clipping.
+      const fz = f.distance * 310;
+      if (capsules.length) {
+        for (const cap of capsules) {
+          const abx = cap.bx - cap.ax,
+            aby = cap.by - cap.ay,
+            abz = cap.bz - cap.az;
+          const ab2 = abx * abx + aby * aby + abz * abz;
+          const u = ab2 > 1e-4 ? clamp(((x - cap.ax) * abx + (y - cap.ay) * aby + (fz - cap.az) * abz) / ab2) : 0;
+          const cx = cap.ax + abx * u,
+            cy = cap.ay + aby * u,
+            cz = cap.az + abz * u;
+          const gap = Math.abs(fz - cz);
+          if (gap < 155) {
+            const range = cap.r + radius * 0.42;
+            const influence = clamp(1 - gap / 155);
+            avoid(cx, cy, range, influence * 1.75);
+          }
+        }
+      } else {
+        for (const joint of joints) {
+          const gap = Math.abs(fz - joint.zw);
+          const range = joint.radius + radius * 0.29;
+          const influence = clamp(1 - gap / 92);
+          if (gap < 92) avoid(joint.sx, joint.sy, range, influence * 0.81);
+        }
       }
     }
     for (let i = 0; i < steps; i++)
@@ -276,7 +298,7 @@ export function shoal(canvas, ocean, reduced, level) {
     }
     if (renderer) {
       field.update(reduced.matches ? 0 : dt, w, h);
-      renderer.paint(t, h, { depth, dt, level: level(), sleeve: !deep() });
+      renderer.paint(t, h, { depth, dt, level: level(), sleeve: !deep(), emitters: joints.emitters });
     } else {
       g.globalCompositeOperation = "source-over";
       for (const f of fish) {
