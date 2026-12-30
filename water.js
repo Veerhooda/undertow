@@ -67,6 +67,12 @@ export async function water(canvas, image, audio, peaks, peak, reduced) {
       float beams=pow(.5+.5*sin(ray*27.+sin(ray*10.+time*.48)+time*.28),5.)*(1.-uv.y);
       col*=1.+shine+energy*.07;
       col+=vec3(.48,.93,1.)*(specks*(.64+energy*.28)+beams*.12+max(0.,shine)*.22);
+      float deep=smoothstep(.08,1.,depth);
+      vec3 abyss=mix(vec3(.003,.079,.142),vec3(.002,.012,.055),uv.y);
+      float glow=exp(-length((uv-vec2(.49,-.24))*vec2(1.8,3.)));
+      abyss+=vec3(.01,.39,.52)*glow*(1.+beams*1.8);
+      abyss+=vec3(.13,.6,.74)*(specks*.55+max(0.,shine)*.22);
+      col=mix(col,abyss,deep*.97);
       gl_FragColor=vec4(col,1.);
     }`,
   );

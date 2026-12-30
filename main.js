@@ -17,6 +17,7 @@ import {
   Download,
 } from "lucide";
 import peaks from "./peaks.json";
+import { shoal } from "./shoal.js";
 import { water } from "./water.js";
 
 const $ = (s) => document.querySelector(s);
@@ -340,7 +341,11 @@ markChapter();
 const ocean = $(".ocean"),
   dive = $(".dive"),
   meter = $(".depth output");
+const scene = shoal($("#shoal"), ocean, reduced);
+const diveText = $(".dive span");
 let ctx,
+  echo,
+  wet,
   filter,
   depth = 0,
   target = 0,
@@ -349,11 +354,21 @@ let ctx,
 function updateDepth(now) {
   const dt = Math.min(0.05, (now - then) / 1000);
   then = now;
-  depth += (target - depth) * (1 - Math.exp(-dt * (target ? 1.15 : 2.4)));
+  depth = Math.max(0, Math.min(1, depth + dt * (target ? 1 / 3.6 : -1 / 2.3)));
   if (Math.abs(depth - target) < 0.003) depth = target;
   ocean.dataset.depth = depth;
+  dive.style.setProperty("--stroke", 100 - depth * 100);
+  document.body.classList.toggle("bottom", depth === 1);
+  diveText.textContent = target
+    ? depth === 1
+      ? "Move to guide"
+      : "Release to surface"
+    : "Hold to dive";
+  scene(depth);
+  if (wet) wet.gain.setTargetAtTime(depth * depth * 0.23, ctx.currentTime, 0.1);
+
   meter.value = String(Math.round(depth * 40)).padStart(2, "0") + " M";
-  document.body.style.setProperty("--darkness", depth * 0.46);
+  document.body.style.setProperty("--darkness", depth * 0.24);
   document.body.style.setProperty(
     "--zoom",
     reduced.matches ? 1 : 1 + depth * 0.14,
@@ -376,6 +391,14 @@ function diving(on) {
       filter.Q.value = -3;
       filter.frequency.value = 20000;
       filter.connect(ctx.destination);
+      echo = ctx.createDelay();
+      echo.delayTime.value = 0.34;
+      wet = ctx.createGain();
+      wet.gain.value = 0;
+      const feedback = ctx.createGain();
+      feedback.gain.value = 0.28;
+      filter.connect(echo).connect(wet).connect(ctx.destination);
+      echo.connect(feedback).connect(echo);
       ctx.createMediaElementSource(audio).connect(filter);
     } catch {
       filter = null;
@@ -384,7 +407,7 @@ function diving(on) {
   if (on) ctx?.resume().catch(() => {});
   target = on ? 1 : 0;
   document.body.classList.toggle("diving", on);
-  dive.textContent = on ? "Release to surface" : "Hold to dive";
+
   if (!raf) {
     then = performance.now();
     raf = requestAnimationFrame(updateDepth);
