@@ -18,6 +18,7 @@ import {
 } from "lucide";
 import peaks from "./peaks.json";
 import { shoal } from "./shoal.js";
+import { water } from "./water.js";
 
 const $ = (s) => document.querySelector(s);
 const audio = $("audio"),
@@ -186,6 +187,9 @@ if (!reduced.matches) {
     ease: "power3.out",
     clearProps: "all",
   });
+  water($("canvas"), $(".art"), audio, peaks, peak, reduced).catch(
+    () => ($("canvas").hidden = true),
+  );
 }
 
 // Turn the record by hand. A full turn scrubs through thirty seconds.
@@ -337,9 +341,7 @@ markChapter();
 const ocean = $(".ocean"),
   dive = $(".dive"),
   meter = $(".depth output");
-const scene = shoal($("#shoal"), ocean, reduced, () =>
-  audio.paused ? 0 : (peaks[Math.floor(audio.currentTime * 12)] || 0) / peak,
-);
+const scene = shoal($("#shoal"), ocean, reduced);
 const diveText = $(".dive span");
 let ctx,
   echo,

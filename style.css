@@ -1221,27 +1221,3 @@ h1 {
     }
   }
 }
-.front :is(#reef, #shoal) {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  visibility: visible;
-  pointer-events: none;
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 4%,
-    black 28%,
-    black 85%,
-    transparent 100%
-  );
-}
-.front {
-  overflow: hidden;
-}
-.front #reef {
-  mask-image: none;
-}
-.deep:has(.letter:not([hidden])) #reef {
-  mask-image: none;
-}
