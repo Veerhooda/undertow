@@ -1,4 +1,5 @@
 import { school } from "./school.js";
+import { portal } from "./portal.js";
 import { reef } from "./reef.js";
 // Sample the guiding current at equal distances along both lobes.
 const tau = 2 * Math.PI;
@@ -60,18 +61,37 @@ export function shoal(canvas, ocean, reduced) {
     cx = 0.5,
     cy = 0.42,
     prev = 0;
+  const front = document.querySelector(".front");
+  const deep = () => document.body.classList.contains("deep");
   function size() {
     const d = Math.min(1.7, devicePixelRatio);
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
+    w = deep() ? canvas.clientWidth : front.clientWidth;
+    h = deep() ? canvas.clientHeight : front.clientHeight;
+    if (!w || !h) return;
     canvas.width = w * d;
     canvas.height = h * d;
     g.setTransform(d, 0, 0, d, 0, 0);
     renderer?.resize(w, h, d);
   }
-  new ResizeObserver(size).observe(canvas);
+  const observer = new ResizeObserver(() => {
+    size();
+    if (!frame) frame = requestAnimationFrame(paint);
+  });
+  observer.observe(canvas);
+  observer.observe(front);
   renderer = reef(layer, fish);
-  size();
+  function mount() {
+    const fishCanvas = renderer ? layer : canvas;
+    if (deep()) document.querySelector("main").before(fishCanvas);
+    else front.prepend(fishCanvas);
+    fishCanvas.style.opacity = 1;
+    size();
+    center = null;
+    layer.style.opacity = 1;
+    if (!frame) frame = requestAnimationFrame(paint);
+  }
+  document.querySelector("#immerse").addEventListener("click", mount);
+  mount();
   ocean.addEventListener("pointermove", (e) => {
     if (!document.body.classList.contains("diving")) return;
     px = Math.max(0.18, Math.min(0.82, e.clientX / w));
@@ -79,8 +99,8 @@ export function shoal(canvas, ocean, reduced) {
   });
   function paint(now) {
     frame = 0;
-    if (!depth || !document.body.classList.contains("deep")) return;
-    if (now - prev < 14 && !reduced.matches) {
+    if (!w || !h || (!deep() && front.hidden)) return;
+    if (now - prev < (deep() ? 14 : 33) && !reduced.matches) {
       frame = requestAnimationFrame(paint);
       return;
     }
@@ -88,7 +108,7 @@ export function shoal(canvas, ocean, reduced) {
     prev = now;
     const t = reduced.matches ? 0 : now / 1000;
     const gather = smooth(clamp((depth - 0.42) / 0.58));
-    const letter = !ocean.querySelector(".letter").hidden;
+    const letter = deep() && !ocean.querySelector(".letter").hidden;
     const beat = t % 1.24;
     const pulse =
       Math.exp(-Math.pow((beat - 0.2) * 14, 2)) +
@@ -110,51 +130,54 @@ export function shoal(canvas, ocean, reduced) {
       Math.min(h * 0.755 - radius * 1.12, cy * h),
     );
     g.clearRect(0, 0, w, h);
-    g.globalCompositeOperation = "lighter";
-    // Luminous plankton carried by the same current, plus expanding pulse fronts.
-    g.save();
-    g.translate(x0, y0);
-    g.scale(radius * (1 + 0.034 * pulse), radius * (1 + 0.034 * pulse));
-    g.beginPath();
-    for (const p of curve) g.lineTo(p.x, p.y);
-    g.closePath();
-    const light = g.createLinearGradient(-1, -1, 1, 1);
-    light.addColorStop(0, "#37dbff");
-    light.addColorStop(0.45, "#69faff");
-    light.addColorStop(0.85, "#fc649f");
-    light.addColorStop(1, "#ffaf82");
-    g.strokeStyle = light;
-    for (let i = 0; i < 144; i++) {
-      const p = curve[i * 5];
-      const k = 0.31 + 0.08 * Math.sin(t * 3 + i * 0.35);
-      const tint = Math.sin(i * 0.083 - t * 0.4);
-      const color = tint > 0.29 ? 2 : tint < -0.65 ? 1 : 0;
-      g.globalAlpha = gather * gather * (0.039 + 0.026 * pulse);
-      g.drawImage(halos[color], p.x - k, p.y - k, k * 2, k * 2);
-    }
-    for (let j = 0; j < 2; j++) {
-      const age = (beat + j * 1.24) / 2.48;
+    if (gather > 0) {
+      portal(g, curve, x0, y0, radius, t, gather, pulse);
+      g.globalCompositeOperation = "lighter";
+      // Luminous plankton carried by the same current, plus expanding pulse fronts.
       g.save();
-      const k = 0.98 + 0.63 * age;
-      g.scale(k, k);
-      g.globalAlpha = 0.18 * gather * gather * (1 - age) ** 2;
-      g.lineWidth = 0.006;
-      g.stroke();
+      g.translate(x0, y0);
+      g.scale(radius * (1 + 0.034 * pulse), radius * (1 + 0.034 * pulse));
+      g.beginPath();
+      for (const p of curve) g.lineTo(p.x, p.y);
+      g.closePath();
+      const light = g.createLinearGradient(-1, -1, 1, 1);
+      light.addColorStop(0, "#37dbff");
+      light.addColorStop(0.45, "#69faff");
+      light.addColorStop(0.85, "#fc649f");
+      light.addColorStop(1, "#ffaf82");
+      g.strokeStyle = light;
+      for (let i = 0; i < 144; i++) {
+        const p = curve[i * 5];
+        const k = 0.31 + 0.08 * Math.sin(t * 3 + i * 0.35);
+        const tint = Math.sin(i * 0.083 - t * 0.4);
+        const color = tint > 0.29 ? 2 : tint < -0.65 ? 1 : 0;
+        g.globalAlpha = gather * gather * (0.039 + 0.026 * pulse);
+        g.drawImage(halos[color], p.x - k, p.y - k, k * 2, k * 2);
+      }
+      for (let j = 0; j < 2; j++) {
+        const age = (beat + j * 1.24) / 2.48;
+        g.save();
+        const k = 0.98 + 0.63 * age;
+        g.scale(k, k);
+        g.globalAlpha = 0.18 * gather * gather * (1 - age) ** 2;
+        g.lineWidth = 0.006;
+        g.stroke();
+        g.restore();
+      }
       g.restore();
-    }
-    g.restore();
-    for (let i = 0; i < 1750; i++) {
-      const p = curve[Math.floor(((i * 0.618034 + t * 0.038) % 1) * 720)];
-      const phase = i * 5.42;
-      const spread =
-        1 +
-        Math.sin(phase) * (0.075 + 0.3 * Math.pow(Math.sin(i * 3.67), 8)) +
-        0.025 * Math.cos(t * 2 + phase);
-      const k = radius * spread;
-      g.globalAlpha = gather * (0.6 + 0.36 * Math.sin(phase + t * 2));
-      g.fillStyle = p.x + p.y > 0.42 ? "#ff9aac" : "#6be4ff";
-      const r = (1.28 + 0.89 * Math.sin(i)) * Math.min(1, w / 520);
-      g.fillRect(x0 + p.x * k, y0 + p.y * k, r, r);
+      for (let i = 0; i < 1750; i++) {
+        const p = curve[Math.floor(((i * 0.618034 + t * 0.038) % 1) * 720)];
+        const phase = i * 5.42;
+        const spread =
+          1 +
+          Math.sin(phase) * (0.075 + 0.3 * Math.pow(Math.sin(i * 3.67), 8)) +
+          0.025 * Math.cos(t * 2 + phase);
+        const k = radius * spread;
+        g.globalAlpha = gather * (0.6 + 0.36 * Math.sin(phase + t * 2));
+        g.fillStyle = p.x + p.y > 0.42 ? "#ff9aac" : "#6be4ff";
+        const r = (1.28 + 0.89 * Math.sin(i)) * Math.min(1, w / 520);
+        g.fillRect(x0 + p.x * k, y0 + p.y * k, r, r);
+      }
     }
     const diving = document.body.classList.contains("diving");
     const steps = Math.ceil(dt / 0.0167) || 1;
@@ -169,11 +192,32 @@ export function shoal(canvas, ocean, reduced) {
       flowY = flow("y", y0);
     center = { x: x0, y: y0 };
     for (let i = 0; i < steps; i++)
-      flock.step(t, dt / steps, depth, diving, reduced.matches, flowX, flowY);
-    for (const f of fish) {
+      flock.step(
+        t,
+        dt / steps,
+        depth,
+        diving,
+        reduced.matches,
+        flowX,
+        flowY,
+        w / (2 * radius),
+        (h * 0.45) / radius,
+      );
+    for (const [i, f] of fish.entries()) {
       f.x = x0 + radius * f.rx;
       f.y = y0 + radius * f.ry;
-      f.len = radius * f.length * (0.92 + 0.14 * f.z);
+      const rank = fish.length - i - 1;
+      const visible = deep() ? (w < 650 ? 8 : 13) : 5;
+      const fade = smooth(
+        clamp((depth * 0.99 - (rank / fish.length) * 0.65 + 0.01) * 3.4),
+      );
+      const near = rank < visible ? 1 : fade;
+      const distance = rank < visible ? 1 - rank / visible : 0;
+      const scale = 1 + (1 - depth) * (0.05 + 1.03 * distance);
+      f.clarity =
+        (0.26 + 0.74 * f.z) * (1 - (1 - depth) * 0.52 * (1 - distance));
+      f.len = radius * f.length * (0.86 + 0.13 * f.z) * near * scale;
+      if (f.len < 0.5) f.x = -500;
     }
     if (renderer) renderer.paint(t, h);
     else {
@@ -184,21 +228,21 @@ export function shoal(canvas, ocean, reduced) {
         g.rotate(Math.atan2(f.vy, f.vx));
         g.scale(f.len, f.len);
         g.globalAlpha = 0.36 + 0.62 * f.z;
-        g.fillStyle = "#82bbc1";
+        g.fillStyle = "#ff7c21";
         g.beginPath();
         g.moveTo(0.44, 0);
-        g.quadraticCurveTo(0.12, -0.22, -0.32, 0);
+        g.quadraticCurveTo(0.12, -0.38, -0.32, 0);
         g.lineTo(-0.54, -0.1);
         g.lineTo(-0.47, 0);
         g.lineTo(-0.54, 0.1);
         g.lineTo(-0.32, 0);
-        g.quadraticCurveTo(0.12, 0.22, 0.44, 0);
+        g.quadraticCurveTo(0.12, 0.38, 0.44, 0);
         g.fill();
         g.restore();
       }
     }
     g.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 68; i++) {
+    for (let i = 0; depth > 0 && i < 68; i++) {
       const f = fish[i];
       const y =
         h *
@@ -220,15 +264,11 @@ export function shoal(canvas, ocean, reduced) {
   }
   return (value) => {
     depth = value;
-    canvas.style.opacity = layer.style.opacity = smooth(
-      clamp((depth - 0.1) / 0.56),
-    );
+    canvas.style.opacity = renderer ? smooth(clamp(depth / 0.5)) : 1;
     if (!depth) {
-      flock.reset();
-      center = null;
-      px = cx = 0.5;
-      py = cy = 0.42;
+      px = 0.5;
+      py = 0.42;
     }
-    if (!frame && depth) frame = requestAnimationFrame(paint);
+    if (!frame) frame = requestAnimationFrame(paint);
   };
 }

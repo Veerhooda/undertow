@@ -3,7 +3,7 @@
 const tau = Math.PI * 2;
 const limit = (n, min, max) => Math.max(min, Math.min(max, n));
 export function school(curve) {
-  const count = 236,
+  const count = 92,
     rand = Math.random;
   const fish = Array.from({ length: count }, (_, i) => {
     const z = rand(),
@@ -17,10 +17,11 @@ export function school(curve) {
       speed: 0.032 + 0.042 * rand(),
       bank: 0,
       effort: 0.35,
-      silver: 0.78 + rand() * 0.32,
+      luster: 0.96 + rand() * 0.19,
       cruise: 0.28 + rand() * 0.23,
-      stroke: 10 + rand() * 6,
-      length: (0.078 + 0.155 * z * z) * (0.78 + 0.4 * rand()),
+      stroke: 5 + rand() * 5,
+      length: (0.095 + 0.207 * z * z) * (0.82 + 0.33 * rand()),
+      dir: i % 2 ? 1 : -1,
       lane: (rand() + rand() - 1) * 0.24,
       group: i % 7,
       free: i % 13 === 0,
@@ -30,14 +31,16 @@ export function school(curve) {
   function reset() {
     initialized = false;
   }
-  function seed(still) {
+  function seed(still, width, height) {
     for (const f of fish) {
-      const p = curve[Math.floor(f.u * curve.length)];
-      const scale = still ? 1 + f.lane : 1.4 + 0.67 * rand();
-      f.rx = p.x * scale;
-      f.ry = p.y * scale;
-      f.vx = 0.27 * Math.cos(p.a) - p.x * 0.37;
-      f.vy = 0.27 * Math.sin(p.a) - p.y * 0.37;
+      const index = fish.length - fish.indexOf(f) - 1;
+      f.rx = (((index * 0.61803399 + 0.26) % 1) - 0.5) * width * 1.82;
+      f.ry =
+        (((index * 0.381966 + 0.34 + Math.sin(index * 2.3) * 0.13) % 1) - 0.5) *
+        height *
+        1.46;
+      f.vx = f.dir * f.cruise * 0.66;
+      f.vy = 0.06 * Math.sin(f.phase);
       f.vz = 0.08 * Math.sin(f.phase);
       f.z = f.base;
       f.yaw = Math.atan2(f.vz, f.vx);
@@ -45,9 +48,19 @@ export function school(curve) {
     }
     initialized = true;
   }
-  function step(t, dt, depth, descending, still, flowX, flowY) {
-    if (!initialized) seed(still);
-    if (still) return;
+  function step(t, dt, depth, descending, still, flowX, flowY, width, height) {
+    if (!initialized) seed(still, width, height);
+    if (still) {
+      for (const f of fish) {
+        const p = curve[Math.floor(f.u * curve.length)];
+        if (depth > 0.65) {
+          f.rx = p.x * (1 + f.lane);
+          f.ry = p.y * (1 + f.lane);
+        }
+      }
+      if (depth === 0) seed(true, width, height);
+      return;
+    }
     for (const f of fish) {
       f.rx -= flowX * dt;
       f.ry -= flowY * dt;
@@ -116,15 +129,32 @@ export function school(curve) {
       );
       tx *= k;
       ty *= k;
-      if (!descending) {
-        // Separate escape directions keep the shoal from rewinding on release.
-        const a = group + 0.43 * Math.sin(f.phase);
-        tx += 1.2 * Math.cos(a);
-        ty += 0.92 * Math.sin(a) - 0.48;
-      } else {
-        tx += 0.16 * Math.cos(group + t * 0.6) * (1 - gather);
-        ty += 0.19 * Math.sin(group + t * 0.59) * (1 - gather);
+      // Cruise in both directions, banking before the edge of the water.
+      if (f.rx * f.dir > width * 0.94) f.dir *= -1;
+      const current = f.dir * pace * (0.73 + 0.18 * Math.sin(group + t * 0.49));
+      const drift =
+        0.095 * Math.sin(t * 0.85 + f.phase) +
+        0.077 * Math.cos(group + t * 0.49) -
+        0.14 * f.ry;
+      const pull = descending
+        ? limit(depth * 2.9 - 0.15 + 0.1 * Math.cos(f.phase), 0, 1)
+        : 0;
+      if (descending) {
+        tx *= 1 + 0.85 * (1 - gather);
+        ty *= 1 + 0.85 * (1 - gather);
       }
+      const escape = descending ? 0 : depth * depth;
+      tx =
+        tx * pull +
+        (current + escape * 0.92 * Math.cos(group + f.phase * 0.3)) *
+          (1 - pull);
+      ty =
+        ty * pull +
+        (drift + escape * 0.87 * Math.sin(group + f.phase * 0.3)) * (1 - pull);
+      if (!pull)
+        ty +=
+          0.29 * Math.sin(f.phase) * Math.abs(Math.sin(t * 0.38 + group)) -
+          0.63 * Math.sign(f.ry) * Math.max(0, Math.abs(f.ry) - height * 0.73);
       const align = n ? 0.23 : 0;
       f.ax =
         flowX * (0.46 + f.cruise * 0.67) +

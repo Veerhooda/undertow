@@ -15,53 +15,81 @@ function anatomy() {
   const geo = new InstancedBufferGeometry(),
     vertices = [],
     indices = [];
+  // Rounded fantail with a narrow caudal peduncle and full cheeks.
   const stations = [
-    [-0.32, 0.022, 0.013, 0],
-    [-0.24, 0.037, 0.021, 0.002],
-    [-0.14, 0.076, 0.043, 0.004],
-    [-0.02, 0.106, 0.06, 0.006],
-    [0.12, 0.122, 0.073, 0.008],
-    [0.23, 0.114, 0.072, 0.005],
-    [0.32, 0.087, 0.057, 0.003],
-    [0.38, 0.05, 0.038, -0.007],
-    [0.436, 0.006, 0.004, -0.014],
+    [-0.216, 0.042, 0.027, 0.004],
+    [-0.17, 0.063, 0.045, 0.005],
+    [-0.118, 0.112, 0.075, 0.01],
+    [-0.06, 0.165, 0.113, 0.015],
+    [0.025, 0.202, 0.146, 0.014],
+    [0.116, 0.212, 0.158, 0.012],
+    [0.192, 0.196, 0.151, 0.008],
+    [0.264, 0.164, 0.131, 0.003],
+    [0.33, 0.132, 0.108, 0.005],
+    [0.386, 0.099, 0.079, 0.006],
+    [0.425, 0.054, 0.049, 0],
+    [0.451, 0.021, 0.021, -0.008],
+    [0.455, 0.001, 0.001, -0.01],
   ];
-  const sides = 12;
-  stations.forEach(([x, height, width, mid], i) => {
+  const sides = 24;
+  stations.forEach(([x, h, w, mid], i) => {
     for (let j = 0; j < sides; j++) {
-      const a = (2 * Math.PI * j) / sides;
-      vertices.push(x, mid + height * Math.sin(a), width * Math.cos(a), 0);
-      if (!i) continue;
-      const k = i * sides + j,
-        l = i * sides + ((j + 1) % sides);
-      indices.push(k - sides, l - sides, k, l - sides, l, k);
+      const a = (Math.PI * 2 * j) / sides;
+      vertices.push(x, mid + h * Math.sin(a), w * Math.cos(a), 0);
+      if (i) {
+        const k = i * sides + j,
+          l = i * sides + ((j + 1) % sides);
+        indices.push(k - sides, l - sides, k, l - sides, l, k);
+      }
     }
   });
-  function fin(...points) {
+  // A fin is a curved membrane swept along diverging rays.
+  function fan(kind, point) {
     const start = vertices.length / 4;
-    points.forEach(([x, y, z = 0], i) => {
-      vertices.push(x, y, z, 1);
-      if (i >= 2) indices.push(start, start + i - 1, start + i);
+    for (let i = 0; i <= 14; i++)
+      for (let j = 0; j <= 6; j++) {
+        vertices.push(...point(i / 14, j / 6), kind);
+        if (i && j) {
+          const k = start + i * 7 + j;
+          indices.push(k - 8, k - 7, k, k - 8, k, k - 1);
+        }
+      }
+  }
+  for (const sign of [-1, 1]) {
+    fan(1, (u, v) => {
+      const a = (u - 0.5) * 1.45;
+      const len =
+        (0.255 +
+          0.14 * Math.pow(Math.sin(u * Math.PI), 0.7) -
+          0.08 * Math.exp(-Math.pow((u - 0.52) * 8, 2))) *
+        v;
+      return [
+        -0.174 - len * Math.cos(a),
+        0.013 + (u - 0.5) * 0.088 + len * Math.sin(a),
+        sign * (0.012 + v * v * 0.113) + 0.024 * Math.sin(4 * u) * v,
+      ];
     });
+    fan(3, (u, v) => [
+      0.25 - 0.183 * v + 0.042 * v * u,
+      -0.018 - 0.162 * v * u,
+      0.115 * sign + sign * (0.074 * v + 0.045 * Math.sin(u * Math.PI) * v),
+    ]);
+    fan(3, (u, v) => [
+      0.112 - v * (0.125 - 0.098 * u),
+      -0.134 - v * (0.09 + 0.099 * Math.sin(Math.PI * u)),
+      sign * (0.043 + 0.043 * v),
+    ]);
   }
-  for (const side of [-1, 1]) {
-    fin(
-      [-0.3, 0],
-      [-0.33, 0.026 * side],
-      [-0.565, 0.127 * side],
-      [-0.526, 0.079 * side],
-      [-0.424, 0],
-    );
-    fin(
-      [0.2, 0, 0.06 * side],
-      [0.19, -0.03, 0.07 * side],
-      [0.015, -0.057, 0.117 * side],
-      [0.06, -0.02, 0.093 * side],
-    );
-  }
-  fin([0.096, 0.11], [-0.035, 0.183], [-0.099, 0.143], [-0.16, 0.066]);
-  fin([-0.07, -0.079], [-0.18, -0.111], [-0.17, -0.043]);
-  fin([0.07, -0.095], [-0.043, -0.15], [-0.021, -0.086]);
+  fan(2, (u, v) => [
+    -0.143 + 0.32 * u - 0.08 * v,
+    0.091 + 0.11 * u + v * (0.045 + 0.172 * Math.sin(Math.PI * u)),
+    0.013 * Math.sin(u * 4) * v,
+  ]);
+  fan(3, (u, v) => [
+    -0.046 - 0.12 * v,
+    -0.106 + u * 0.055 - v * 0.115 * (0.45 + Math.sin(Math.PI * u)),
+    0,
+  ]);
   geo.setAttribute("shape", new Float32BufferAttribute(vertices, 4));
   geo.setAttribute(
     "position",
@@ -81,7 +109,8 @@ attribute vec4 motion;
 varying vec4 body;
 varying vec3 world;
 varying float clarity;
-varying float silver;
+varying float luster;
+varying float poseSize;
 void main(){
  vec3 f=normalize(course.xyz);
  vec3 side=normalize(cross(f,vec3(.001,1.,.002)));
@@ -91,44 +120,51 @@ void main(){
  vec3 flank=side*cos(bank)-up*sin(bank);
  float x=shape.x;
  float flex=sin(motion.x+6.4*x)*motion.y;
- float bend=flex*pow(max(.0,.31-x),2.);
+ float bend=flex*pow(max(.0,.29-x),2.);
+ if(shape.w>.5) bend+=.025*sin(motion.x*.73+shape.y*13.+shape.z*12.)*smoothstep(.1,.52,abs(x)+abs(shape.y));
  vec3 p=vec3(x+.48*abs(bend)*abs(flex),shape.y,shape.z+bend);
  world=pose.xyz+(f*p.x+top*p.y+flank*p.z)*pose.w;
  gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
  body=shape;
  clarity=course.w;
- silver=motion.w;
+ luster=motion.w;poseSize=pose.w*.001;
 }`;
 const fragmentShader = `
 uniform float t;
 varying vec4 body;
 varying vec3 world;
 varying float clarity;
-varying float silver;
+varying float luster;
+varying float poseSize;
 void main(){
  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
  if(n.z<0.)n=-n;
  float x=body.x,y=body.y;
- float h=y/max(.03,.12-.46*(x-.10)*(x-.10));
- vec3 base=mix(vec3(.65,.80,.83),vec3(.095,.39,.46),smoothstep(-.45,.55,h));
- base=mix(base,vec3(.018,.12,.19),smoothstep(.30,.93,h));
- float stripe=(1.-smoothstep(.008,.024,abs(y-.006-.015*x)))*(1.-smoothstep(.23,.285,x));
- base+=vec3(.21,.32,.34)*stripe;
- float shimmer=sin(world.x*.032+sin(world.y*.024+t)+t*.8);
- vec3 lamp=normalize(vec3(-.25+.25*shimmer,.85,.55));
- float spec=pow(max(0.,dot(n,normalize(lamp+vec3(0.,0.,1.)))),13.);
- vec3 lit=base*(.56+.46*max(0.,dot(n,lamp))+.16*shimmer)+vec3(.56,.83,.89)*spec;
- lit*=silver;
+ float h=y/max(.07,.208-.98*(x-.116)*(x-.116));
+ float sun=sin(world.x*.019+sin(world.y*.039+t*.8)+t*.64);
+ vec3 lamp=normalize(vec3(-.3+.32*sun,.91,.48));
+ float diffuse=max(0.,dot(n,lamp));
+ float spec=pow(max(0.,dot(n,normalize(lamp+vec3(0.,0.,1.)))),17.);
+ vec3 base=mix(vec3(1.,.64,.22),vec3(1.,.29,.019),smoothstep(-.93,.12,h));
+ base=mix(base,vec3(.95,.115,.014),smoothstep(.09,.96,h));
+ float row=floor(y*34.);
+ vec2 tile=fract(vec2(x*29.+.5*mod(row,2.),y*34.))-.5;
+ float arc=1.-smoothstep(.018,.16,abs(length(tile+vec2(.16,0.))-.49));
+ float scales=arc*smoothstep(.025,.052,poseSize)*(1.-smoothstep(.19,.25,x));
+ vec3 lit=base*(.78+.34*diffuse+.12*sun)*luster+vec3(1.,.71,.32)*(.31*spec+scales*(.13+.25*spec));
  float alpha=1.;
  if(body.w>.5){
-  lit=mix(vec3(.19,.46,.51),vec3(.59,.76,.73),.5+.5*sin(155.*y+62.*x));
-  alpha=.50+.22*abs(n.z);
+  float edge=body.w<1.5?smoothstep(.19,.50,-x):smoothstep(.135,.341,abs(y));
+  float rays=body.w<1.5?atan(y+.001,-x-.105):x-y*.47;
+  float rib=.5+.5*cos(rays*(body.w<1.5?58.:240.));
+  lit=mix(vec3(1.,.33,.065),vec3(.98,.82,.62),edge)*(.71+.26*rib+.16*diffuse);
+  alpha=.89-.51*edge+.11*rib;
  }else{
-  float eye=length(vec2(x-.327,y-.014));
-  lit*=1.-.35*(1.-smoothstep(.002,.009,abs(x-.24+.36*y*y*8.)));
-  lit=mix(lit,vec3(.76,.85,.72),1.-smoothstep(.023,.031,eye));
-  lit=mix(lit,vec3(.006,.025,.034),1.-smoothstep(.015,.023,eye));
-  lit+=vec3(.96)*(1.-smoothstep(.002,.007,length(vec2(x-.333,y-.021))));
+  float eye=length(vec2(x-.354,y-.026));
+  lit*=1.-.32*(1.-smoothstep(.003,.012,abs(x-.265+2.2*y*y)))*(1.-smoothstep(.072,.13,abs(y)));
+  lit=mix(lit,vec3(.96,.62,.17),1.-smoothstep(.038,.047,eye));
+  lit=mix(lit,vec3(.049,.024,.016),1.-smoothstep(.027,.036,eye));
+  lit+=vec3(.98)*(1.-smoothstep(.004,.011,length(vec2(x-.363,y-.039))));
  }
  vec3 water=vec3(.014,.11,.168);
  gl_FragColor=vec4(mix(water,lit,clarity),alpha);
@@ -185,9 +221,9 @@ export function reef(canvas, fish) {
           Math.cos(f.pitch) * Math.cos(f.yaw),
           -Math.sin(f.pitch),
           Math.cos(f.pitch) * Math.sin(f.yaw),
-          0.26 + 0.74 * f.z,
+          f.clarity,
         );
-        motion.setXYZW(i, f.tail, 0.13 + 0.17 * f.effort, f.bank, f.silver);
+        motion.setXYZW(i, f.tail, 0.23 + 0.26 * f.effort, f.bank, f.luster);
       });
       pose.needsUpdate = course.needsUpdate = motion.needsUpdate = true;
       mat.uniforms.t.value = t;
