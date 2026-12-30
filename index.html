@@ -14,8 +14,8 @@
     />
     <link rel="icon" href="./mark.svg" />
     <link rel="preload" as="image" href="./cover.jpg" />
-    <script type="module" crossorigin src="./assets/index-BPXvMXX_.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DSF80W-i.css">
+    <script type="module" crossorigin src="./assets/index-B7CrGhqM.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-4nYe5nUB.css">
   </head>
   <body>
     <img
@@ -30,7 +30,13 @@
         <div class="brand">
           <img src="./mark.svg" alt="" />Low Tide<span>™</span>
         </div>
-        <div class="catalog">LT—001 &nbsp; / &nbsp; DIGITAL PRESSING</div>
+        <button id="dedicate">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M15 28C9 19 0 14 4 7Q9 0 16 12C22 -2 33 5 28 14Q24 21 14 28Z"
+            /></svg
+          >Dedicate<span> this song</span>
+        </button>
         <nav>
           <button id="credits">Credits <i data-lucide="plus"></i></button
           ><button id="share">
@@ -82,7 +88,6 @@
           </div>
         </div>
         <aside>
-          <div class="meta"><b></b> SINGLE &nbsp; / &nbsp; 2026</div>
           <strong>NERA</strong>
           <a href="./Undertow.mp3" download
             >Download MP3 <i data-lucide="arrow-down-to-line"></i
@@ -99,6 +104,11 @@
           <span>NERA &nbsp; / &nbsp; UNDERTOW</span
           ><output aria-live="off">00 M</output>
         </div>
+        <article class="letter" hidden>
+          <span></span>
+          <p></p>
+          <small></small>
+        </article>
         <button class="dive">Hold to dive</button>
       </section>
       <section class="deck" aria-label="Music player">
@@ -166,6 +176,55 @@
           >WhatsApp <i data-lucide="arrow-up-right"></i
         ></a>
       </div>
+    </dialog>
+    <dialog id="post" aria-labelledby="postTitle">
+      <button id="cancel" aria-label="Close dedication">×</button>
+      <div class="meta">NERA &nbsp; / &nbsp; UNDERTOW</div>
+      <h2 id="postTitle">For someone</h2>
+      <form id="compose">
+        <div class="names">
+          <label
+            >To<input
+              id="to"
+              required
+              maxlength="24"
+              placeholder="Their name"
+              autocomplete="off"
+          /></label>
+          <label
+            >From<input
+              id="from"
+              maxlength="24"
+              placeholder="Your name"
+              autocomplete="off"
+          /></label>
+        </div>
+        <label
+          >Your note<textarea
+            id="words"
+            maxlength="140"
+            required
+            rows="3"
+            placeholder="I still take the long way home when this comes on. Just like we used to."
+          ></textarea>
+        </label>
+        <label
+          >Reveal at <output id="stampTime">0:15</output
+          ><input type="range" id="moment" min="5" max="108" value="15"
+        /></label>
+        <p>
+          They’ll hear five seconds of the song before your note appears. Anyone
+          with the link can read it.
+        </p>
+        <div class="actions">
+          <button id="preview" type="submit">Preview</button
+          ><button id="make" type="submit">Copy dedication link</button>
+        </div>
+      </form>
+      <section id="invite" hidden>
+        <p>Someone saved a moment in this song for you.</p>
+        <button id="listen">Play your note →</button>
+      </section>
     </dialog>
     <div role="status"></div>
   </body>
