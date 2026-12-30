@@ -1,5 +1,6 @@
+import { school } from "./school.js";
 import { reef } from "./reef.js";
-// Arc-length sampling keeps the fish evenly spaced around both lobes.
+// Sample the guiding current at equal distances along both lobes.
 const tau = 2 * Math.PI;
 function outline() {
   const points = [];
@@ -25,21 +26,15 @@ function outline() {
     return { ...p, a: Math.atan2(q.y - p.y, q.x - p.x) };
   });
 }
-const boxes = [
-  [0.002, 0.146, 0.495, 0.21],
-  [0.504, 0.114, 0.49, 0.283],
-  [0.003, 0.606, 0.49, 0.275],
-  [0.503, 0.6, 0.49, 0.27],
-];
 const smooth = (x) => x * x * (3 - 2 * x);
 const clamp = (x) => Math.max(0, Math.min(1, x));
 export function shoal(canvas, ocean, reduced) {
   const g = canvas.getContext("2d"),
-    layer = document.querySelector("#reef"),
-    image = document.querySelector("#atlas");
+    layer = document.querySelector("#reef");
   if (!g) return () => {};
   const curve = outline(),
-    fish = [];
+    flock = school(curve),
+    fish = flock.fish;
   // Cache soft light falloff so the bloom has no stepped contour bands.
   const halos = ["#29d7ff", "#48ffdc", "#ff4b93"].map((color) => {
     const c = document.createElement("canvas");
@@ -54,23 +49,8 @@ export function shoal(canvas, ocean, reduced) {
     ctx.fillRect(0, 0, 128, 128);
     return c;
   });
-  // Three depth planes circulate at different speeds. Keep the foreground sparse.
-  for (const [count, z, lane, speed] of [
-    [96, 0.24, -0.14, 0.034],
-    [62, 0.71, 0.105, 0.044],
-    [22, 1, 0, 0.055],
-  ]) {
-    for (let i = 0; i < count; i++)
-      fish.push({
-        u: (i + Math.random() * 0.2) / count,
-        z,
-        phase: Math.random() * tau,
-        lane: lane + (Math.random() - 0.5) * (z === 1 ? 0.075 : 0.21),
-        speed,
-        type: [0, 1, 0, 3, 1, 2, 0, 1, 3, 0, 2, 1, 0, 2, 0, 1, 2][i % 17],
-      });
-  }
-  let renderer,
+  let center,
+    renderer,
     depth = 0,
     w,
     h,
@@ -90,16 +70,8 @@ export function shoal(canvas, ocean, reduced) {
     renderer?.resize(w, h, d);
   }
   new ResizeObserver(size).observe(canvas);
-  image
-    .decode()
-    .then(() => {
-      renderer = reef(layer, image, boxes, fish);
-      size();
-      if (depth && !frame) frame = requestAnimationFrame(paint);
-    })
-    .catch(() => {
-      layer.hidden = true;
-    });
+  renderer = reef(layer, fish);
+  size();
   ocean.addEventListener("pointermove", (e) => {
     if (!document.body.classList.contains("diving")) return;
     px = Math.max(0.18, Math.min(0.82, e.clientX / w));
@@ -108,10 +80,11 @@ export function shoal(canvas, ocean, reduced) {
   function paint(now) {
     frame = 0;
     if (!depth || !document.body.classList.contains("deep")) return;
-    if (now - prev < 26 && !reduced.matches) {
+    if (now - prev < 14 && !reduced.matches) {
       frame = requestAnimationFrame(paint);
       return;
     }
+    const dt = Math.min(0.06, (now - prev) * 0.001);
     prev = now;
     const t = reduced.matches ? 0 : now / 1000;
     const gather = smooth(clamp((depth - 0.42) / 0.58));
@@ -122,10 +95,15 @@ export function shoal(canvas, ocean, reduced) {
       0.52 * Math.exp(-Math.pow((beat - 0.41) * 15, 2));
     const radius =
       Math.min(w * 0.345, h * 0.281) *
-      (1 + 0.057 * pulse) *
+      (1 + 0.008 * pulse) *
       (letter && w > 820 ? 0.79 : 1);
-    cx += ((letter && w > 820 ? 0.74 : px) - cx) * 0.085;
-    cy += (py - cy) * 0.085;
+    const ease = 1 - Math.exp(-dt * 2.9);
+    const maxShift = dt * radius * 1.05;
+    cx += Math.max(
+      -maxShift / w,
+      Math.min(maxShift / w, ((letter && w > 820 ? 0.74 : px) - cx) * ease),
+    );
+    cy += Math.max(-maxShift / h, Math.min(maxShift / h, (py - cy) * ease));
     const x0 = Math.max(radius * 1.27, Math.min(w - radius * 1.27, cx * w));
     const y0 = Math.max(
       radius * 1.19,
@@ -136,7 +114,7 @@ export function shoal(canvas, ocean, reduced) {
     // Luminous plankton carried by the same current, plus expanding pulse fronts.
     g.save();
     g.translate(x0, y0);
-    g.scale(radius, radius);
+    g.scale(radius * (1 + 0.034 * pulse), radius * (1 + 0.034 * pulse));
     g.beginPath();
     for (const p of curve) g.lineTo(p.x, p.y);
     g.closePath();
@@ -151,7 +129,7 @@ export function shoal(canvas, ocean, reduced) {
       const k = 0.31 + 0.08 * Math.sin(t * 3 + i * 0.35);
       const tint = Math.sin(i * 0.083 - t * 0.4);
       const color = tint > 0.29 ? 2 : tint < -0.65 ? 1 : 0;
-      g.globalAlpha = gather * gather * (0.057 + 0.032 * pulse);
+      g.globalAlpha = gather * gather * (0.039 + 0.026 * pulse);
       g.drawImage(halos[color], p.x - k, p.y - k, k * 2, k * 2);
     }
     for (let j = 0; j < 2; j++) {
@@ -159,7 +137,7 @@ export function shoal(canvas, ocean, reduced) {
       g.save();
       const k = 0.98 + 0.63 * age;
       g.scale(k, k);
-      g.globalAlpha = 0.52 * gather * gather * (1 - age) ** 2;
+      g.globalAlpha = 0.18 * gather * gather * (1 - age) ** 2;
       g.lineWidth = 0.006;
       g.stroke();
       g.restore();
@@ -178,58 +156,44 @@ export function shoal(canvas, ocean, reduced) {
       const r = (1.28 + 0.89 * Math.sin(i)) * Math.min(1, w / 520);
       g.fillRect(x0 + p.x * k, y0 + p.y * k, r, r);
     }
+    const diving = document.body.classList.contains("diving");
+    const steps = Math.ceil(dt / 0.0167) || 1;
+    const flow = (axis, current) =>
+      center && dt
+        ? Math.max(
+            -1.2,
+            Math.min(1.2, (current - center[axis]) / (radius * dt)),
+          )
+        : 0;
+    const flowX = flow("x", x0),
+      flowY = flow("y", y0);
+    center = { x: x0, y: y0 };
+    for (let i = 0; i < steps; i++)
+      flock.step(t, dt / steps, depth, diving, reduced.matches, flowX, flowY);
     for (const f of fish) {
-      const { u, z, phase, lane } = f;
-      const progress =
-        (u + t * f.speed + 0.007 * Math.sin(t * 1.7 + phase)) % 1;
-      const p = curve[Math.floor(progress * 720)];
-      const s =
-        radius *
-        (1 +
-          lane +
-          0.044 * Math.sin(t * 2 + phase) +
-          0.027 * Math.sin(t * 1.5 + progress * 24));
-      const x = progress * w * 1.32 - w * 0.16;
-      const y =
-        h *
-        (0.55 +
-          0.28 * Math.sin(phase + (x / w) * 3 + t * 0.8) -
-          0.22 * depth +
-          0.09 * Math.sin(t + phase));
-      f.x = x + (x0 + p.x * s - x) * gather;
-      f.y = y + (y0 + p.y * s - y) * gather;
-      f.len =
-        radius *
-        (0.043 + 0.21 * z * z) *
-        (1 + 0.12 * Math.sin(phase)) *
-        (1 + 0.58 * (1 - gather));
-      const a = Math.atan2(0.6 * Math.cos(phase + (x / w) * 3 + t * 0.8), 1);
-      f.angle =
-        a +
-        Math.atan2(Math.sin(p.a - a), Math.cos(p.a - a)) * gather +
-        0.06 * Math.sin(t * 7 + phase);
+      f.x = x0 + radius * f.rx;
+      f.y = y0 + radius * f.ry;
+      f.len = radius * f.length * (0.92 + 0.14 * f.z);
     }
     if (renderer) renderer.paint(t, h);
-    else if (image.naturalWidth) {
+    else {
       g.globalCompositeOperation = "source-over";
       for (const f of fish) {
-        const [a, b, c, d] = boxes[f.type];
-        g.globalAlpha = 0.42 + 0.58 * f.z;
         g.save();
         g.translate(f.x, f.y);
-        g.rotate(f.angle);
-        g.scale(1, Math.cos(f.angle) < 0 ? -1 : 1);
-        g.drawImage(
-          image,
-          a * image.naturalWidth,
-          b * image.naturalHeight,
-          c * image.naturalWidth,
-          d * image.naturalHeight,
-          -f.len / 2,
-          (-f.len * d) / c / 2,
-          f.len,
-          (f.len * d) / c,
-        );
+        g.rotate(Math.atan2(f.vy, f.vx));
+        g.scale(f.len, f.len);
+        g.globalAlpha = 0.36 + 0.62 * f.z;
+        g.fillStyle = "#82bbc1";
+        g.beginPath();
+        g.moveTo(0.44, 0);
+        g.quadraticCurveTo(0.12, -0.22, -0.32, 0);
+        g.lineTo(-0.54, -0.1);
+        g.lineTo(-0.47, 0);
+        g.lineTo(-0.54, 0.1);
+        g.lineTo(-0.32, 0);
+        g.quadraticCurveTo(0.12, 0.22, 0.44, 0);
+        g.fill();
         g.restore();
       }
     }
@@ -260,6 +224,8 @@ export function shoal(canvas, ocean, reduced) {
       clamp((depth - 0.1) / 0.56),
     );
     if (!depth) {
+      flock.reset();
+      center = null;
       px = cx = 0.5;
       py = cy = 0.42;
     }
