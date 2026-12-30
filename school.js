@@ -174,6 +174,14 @@ export function school(curve, rand = Math.random) {
         ty +=
           0.14 * Math.sin(f.phase) * Math.abs(Math.sin(t * 0.38 + group)) -
           0.63 * Math.sign(f.ry) * Math.max(0, Math.abs(f.ry) - height * 0.73);
+      const hand = f.handDrive;
+      if (hand) {
+        const dx = hand.x - f.rx,
+          dy = hand.y - f.ry;
+        const steer = Math.min(2.4, 0.86 / Math.max(0.001, Math.hypot(dx, dy)));
+        tx += (dx * steer - tx) * hand.weight;
+        ty += (dy * steer - ty) * hand.weight;
+      }
       const align = n ? 0.23 : 0;
       tx += f.externalX || 0;
       ty += f.externalY || 0;
@@ -189,6 +197,7 @@ export function school(curve, rand = Math.random) {
         ay * 0.37;
       f.az =
         (f.base - f.z) * 1.35 + 0.082 * Math.cos(t * 0.94 + f.phase) + az * 0.5;
+      if (hand) f.az += hand.weight * (hand.z - f.distance) * 1.9;
       f.effort += dt * 4 * (burst - f.effort);
     }
     for (const f of fish) {

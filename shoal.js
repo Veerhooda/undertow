@@ -35,24 +35,10 @@ export function shoal(canvas, ocean, reduced, level) {
     layer = document.querySelector("#reef");
   if (!g) return () => {};
   const field = currents();
-  let proximity = 0;
+
   const curve = outline(),
     flock = school(curve),
     fish = flock.fish;
-  // Cache soft light falloff so the bloom has no stepped contour bands.
-  const halos = ["#29d7ff", "#48ffdc", "#ff4b93"].map((color) => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 128;
-    const ctx = c.getContext("2d"),
-      glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    glow.addColorStop(0, color);
-    glow.addColorStop(0.25, color + "70");
-    glow.addColorStop(0.55, color + "22");
-    glow.addColorStop(1, color + "00");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, 128, 128);
-    return c;
-  });
   let center,
     renderer,
     depth = 0,
@@ -154,60 +140,23 @@ export function shoal(canvas, ocean, reduced, level) {
       Math.min(maxShift / w, ((letter && w > 820 ? 0.74 : px) - cx) * ease),
     );
     cy += Math.max(-maxShift / h, Math.min(maxShift / h, (py - cy) * ease));
-    const x0 = Math.max(radius * 1.27, Math.min(w - radius * 1.27, cx * w));
+    const x0 = Math.max(
+      radius * 1.27,
+      Math.min(
+        w - radius * 1.27,
+        cx * w - (letter ? 0 : Math.max(0, w - h) * 0.17 * gather),
+      ),
+    );
     const y0 = Math.max(
       radius * 1.19,
-      Math.min(h * 0.755 - radius * 1.12, cy * h),
+      Math.min(
+        h * 0.755 - radius * 1.12,
+        cy * h - (w / h < 1.34 ? h * 0.064 * gather : 0),
+      ),
     );
     g.clearRect(0, 0, w, h);
     if (gather > 0) {
       portal(g, curve, x0, y0, radius, t, gather, pulse);
-      g.globalCompositeOperation = "lighter";
-      // Luminous plankton carried by the same current, plus expanding pulse fronts.
-      g.save();
-      g.translate(x0, y0);
-      g.scale(radius * (1 + 0.034 * pulse), radius * (1 + 0.034 * pulse));
-      g.beginPath();
-      for (const p of curve) g.lineTo(p.x, p.y);
-      g.closePath();
-      const light = g.createLinearGradient(-1, -1, 1, 1);
-      light.addColorStop(0, "#37dbff");
-      light.addColorStop(0.45, "#69faff");
-      light.addColorStop(0.85, "#fc649f");
-      light.addColorStop(1, "#ffaf82");
-      g.strokeStyle = light;
-      for (let i = 0; i < 144; i++) {
-        const p = curve[i * 5];
-        const k = 0.31 + 0.08 * Math.sin(t * 3 + i * 0.35);
-        const tint = Math.sin(i * 0.083 - t * 0.4);
-        const color = tint > 0.29 ? 2 : tint < -0.65 ? 1 : 0;
-        g.globalAlpha = gather * gather * (0.039 + 0.026 * pulse);
-        g.drawImage(halos[color], p.x - k, p.y - k, k * 2, k * 2);
-      }
-      for (let j = 0; j < 2; j++) {
-        const age = (beat + j * 1.24) / 2.48;
-        g.save();
-        const k = 0.98 + 0.63 * age;
-        g.scale(k, k);
-        g.globalAlpha = 0.18 * gather * gather * (1 - age) ** 2;
-        g.lineWidth = 0.006;
-        g.stroke();
-        g.restore();
-      }
-      g.restore();
-      for (let i = 0; i < 1750; i++) {
-        const p = curve[Math.floor(((i * 0.618034 + t * 0.038) % 1) * 720)];
-        const phase = i * 5.42;
-        const spread =
-          1 +
-          Math.sin(phase) * (0.075 + 0.3 * Math.pow(Math.sin(i * 3.67), 8)) +
-          0.025 * Math.cos(t * 2 + phase);
-        const k = radius * spread;
-        g.globalAlpha = gather * (0.6 + 0.36 * Math.sin(phase + t * 2));
-        g.fillStyle = p.x + p.y > 0.42 ? "#ff9aac" : "#6be4ff";
-        const r = (1.28 + 0.89 * Math.sin(i)) * Math.min(1, w / 520);
-        g.fillRect(x0 + p.x * k, y0 + p.y * k, r, r);
-      }
     }
     const diving = document.body.classList.contains("diving");
     const steps = Math.ceil(dt / 0.0167) || 1;
@@ -222,9 +171,20 @@ export function shoal(canvas, ocean, reduced, level) {
       flowY = flow("y", y0);
     center = { x: x0, y: y0 };
     const joints =
-      renderer?.pose(t, w, h, depth, dt, proximity, reduced.matches, !deep()) ||
-      [];
-    let reach = 0;
+      renderer?.pose(
+        t,
+        w,
+        h,
+        depth,
+        dt,
+        fish,
+        reduced.matches,
+        !deep(),
+        x0,
+        y0,
+        radius,
+      ) || [];
+    const palms = joints.filter((j) => j.hand);
     // Keep the free swimmers in different depth bands. A fish close to the
     // swimmer steers around a limb; a distant one can pass behind it.
     const visible = deep() ? (w < 650 ? 8 : 13) : 5;
@@ -239,6 +199,7 @@ export function shoal(canvas, ocean, reduced, level) {
           : f.z;
       f.externalX = 0.095 * wx;
       f.externalY = 0.095 * wy;
+      f.handDrive = null;
       if (!Number.isFinite(x) || depth > 0.75 || rank >= visible) continue;
       const waterInfluence = 1 - smooth(clamp(depth / 0.64));
       const point = field.pointer;
@@ -252,22 +213,31 @@ export function shoal(canvas, ocean, reduced, level) {
         f.externalY += force * (dy + 0.33 * dx);
       };
       avoid(point.x * w, point.y * h, radius * 0.72, point.strength * 1.16);
-      let most = 0;
+      const hand = palms[rank % 2];
+      if (hand && rank >= 1 && rank <= (visible > 6 ? 4 : 2)) {
+        const a =
+          t * (0.83 + 0.1 * rank) +
+          rank * 1.42 +
+          0.38 * Math.sin(t * 0.62 + rank);
+        const span = 0.41 + 0.1 * Math.cos(t * 0.81 + rank);
+        f.handDrive = {
+          x: (hand.sx - x0) / radius + span * Math.cos(a) - 0.09,
+          y: (hand.sy - y0) / radius + span * 0.74 * Math.sin(a),
+          z: hand.zw / 310 + 0.22 * Math.sin(a + 0.86),
+          weight:
+            waterInfluence * (0.68 + 0.29 * Math.sin(t * 0.53 + rank * 2.8)),
+        };
+        const swimDepth = clamp(f.distance + (f.z - f.base) * 0.34);
+        f.distance =
+          swimDepth + (f.handDrive.z - swimDepth) * waterInfluence * 0.77;
+      }
       for (const joint of joints) {
         const gap = Math.abs(f.distance * 310 - joint.zw);
         const range = joint.radius + radius * 0.29;
         const influence = clamp(1 - gap / 92);
         if (gap < 92) avoid(joint.sx, joint.sy, range, influence * 0.81);
-        if (joint.left > 0.7 || joint.right > 0.7)
-          most = Math.max(
-            most,
-            clamp(1 - Math.hypot(x - joint.sx, y - joint.sy) / (range * 1.5)) *
-              (0.25 + 0.75 * influence),
-          );
       }
-      reach += most * waterInfluence;
     }
-    proximity = Math.min(1.5, reach);
     for (let i = 0; i < steps; i++)
       flock.step(
         t,

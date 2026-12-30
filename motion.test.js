@@ -52,3 +52,49 @@ test("Touch produces a travelling disturbance that settles", () => {
   assert.ok(peak > 0.03);
   assert.ok(energy() < peak * 0.05);
 });
+
+import { diver } from "./diver.js";
+test("Both hands stay in frame through portrait and landscape dives and share the fish depth range", () => {
+  for (const [w, h] of [
+    [390, 844],
+    [1470, 780],
+  ]) {
+    const swimmer = diver(currents());
+    for (let i = 0; i <= 12; i++) {
+      const joints = swimmer.pose(
+        i * 0.3,
+        w,
+        h,
+        i / 12,
+        0.05,
+        [],
+        false,
+        false,
+        0.43 * w,
+        0.38 * h,
+        Math.min(0.345 * w, 0.281 * h),
+      );
+      const hands = joints.filter((j) => j.hand);
+      assert.equal(hands.length, 2);
+      for (const { sx, sy, zw } of hands) {
+        assert.ok(sx > 0 && sx < w && sy > 0 && sy < h);
+        assert.ok(zw > 0 && zw < 310);
+      }
+      assert.ok(hands[0].zw > hands[1].zw);
+    }
+    for (const part of swimmer.mesh.children) {
+      for (const a of Object.values(part.geometry.attributes))
+        assert.ok(a.array.every(Number.isFinite));
+    }
+  }
+});
+test("A nearby fish raises the leading hand", () => {
+  const swimmer = diver(currents());
+  const reach = (fish) =>
+    swimmer
+      .pose(0, 1400, 890, 0, 0.016, fish, true, false, 700, 400, 250)
+      .find((j) => j.hand);
+  const rest = reach([]);
+  const raised = reach([{ x: 480, y: 265, distance: 0.76, len: 60 }]);
+  assert.ok(raised.sy < rest.sy - 15);
+});

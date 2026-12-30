@@ -15,21 +15,20 @@ import { diver } from "./diver.js";
 // their edges, the water plate, the portal, and the suspended particles.
 export function water(renderer, scene, field, portal) {
   const target = new WebGLRenderTarget(1, 1, { samples: 0 });
-  const cover = document.querySelector(".art"),
-    plate = document.querySelector("#waterPlate");
-  const photo = new Texture(cover),
+  const plate = document.querySelector("#waterPlate"),
     background = new Texture(plate);
-  photo.flipY = background.flipY = false;
-  let moon = new CanvasTexture(portal);
-  moon.flipY = false;
-  moon.generateMipmaps = false;
-  moon.minFilter = LinearFilter;
-  const swimmer = diver(photo, field);
+  background.flipY = false;
+  let glints = new CanvasTexture(portal);
+  glints.flipY = false;
+  glints.generateMipmaps = false;
+  glints.minFilter = LinearFilter;
+  const swimmer = diver(field);
   scene.add(swimmer.mesh);
   let ready = false;
-  Promise.all([cover.decode(), plate.decode()])
+  plate
+    .decode()
     .then(() => {
-      photo.needsUpdate = background.needsUpdate = true;
+      background.needsUpdate = true;
       ready = true;
     })
     .catch(() => {
@@ -41,7 +40,7 @@ export function water(renderer, scene, field, portal) {
     film: { value: target.texture },
     openWater: { value: background },
     swell: { value: field.texture },
-    portal: { value: moon },
+    portal: { value: glints },
     ratio: { value: 1 },
     time: { value: 0 },
     depth: { value: 0 },
@@ -87,7 +86,7 @@ export function water(renderer, scene, field, portal) {
   float beam=pow(.5+.5*sin(38.*ray+sin(12.*ray+time*.52)+time*.24),5.)*(1.-v.y);
   float glow=exp(-length((v-vec2(.49,-.24))*vec2(1.8,3.)));
   vec3 dark=mix(vec3(.003,.075,.132),vec3(.002,.012,.05),v.y)+vec3(.015,.4,.53)*glow*(1.+beam*1.8);
-  water=mix(water,dark,deep);
+  water=mix(water,dark*vec3(.7,1.25,.89),deep*.85);
   if(depth>.42){
    vec4 sky=texture2D(portal,uv);
    water=mix(water,sky.rgb,sky.a);
@@ -121,12 +120,12 @@ export function water(renderer, scene, field, portal) {
     swimmer,
     background,
     resize(w, h, d) {
-      moon.dispose();
-      moon = new CanvasTexture(portal);
-      moon.flipY = false;
-      moon.generateMipmaps = false;
-      moon.minFilter = LinearFilter;
-      uniforms.portal.value = moon;
+      glints.dispose();
+      glints = new CanvasTexture(portal);
+      glints.flipY = false;
+      glints.generateMipmaps = false;
+      glints.minFilter = LinearFilter;
+      uniforms.portal.value = glints;
       target.setSize(
         Math.max(1, Math.floor(w * d)),
         Math.max(1, Math.floor(h * d)),
@@ -141,10 +140,10 @@ export function water(renderer, scene, field, portal) {
         renderer.render(scene, camera3);
         return;
       }
-      swimmer.mesh.visible = depth < 0.79;
-      swimmer.mesh.material.uniforms.descent.value = depth;
+      swimmer.mesh.visible = true;
+
       energy += (level - energy) * (1 - Math.exp(-dt * 6));
-      if (depth > 0.42) moon.needsUpdate = true;
+      if (depth > 0.42) glints.needsUpdate = true;
       uniforms.focus.value = sleeve
         ? 0.87
         : uniforms.ratio.value <= 1

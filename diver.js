@@ -1,211 +1,450 @@
 import {
-  PlaneGeometry,
+  Group,
   Mesh,
+  BufferGeometry,
+  Float32BufferAttribute,
   ShaderMaterial,
-  CanvasTexture,
   DoubleSide,
+  Vector3,
+  CatmullRomCurve3,
 } from "three";
-
-// Coordinates are landmarks in the original 1672 × 941 cover exposure.
-// A contour bounds the body. Fine hair and transparent cloth get a
-// separate optical matte based on their contrast with the water.
-function contour() {
-  const c = document.createElement("canvas");
-  c.width = 1672;
-  c.height = 941;
-  const g = c.getContext("2d");
-  g.fillStyle = "white";
-  g.fill(
-    new Path2D(`M890 390L894 387 907 395 901 378 906 376 912 390 914 377 919 376 925 386
- Q955 390 963 403L1005 437Q1071 421 1084 487L1135 533 1148 511 1181 478 1188 453 1198 426
- Q1180 420 1174 395L1134 305Q1121 268 1169 254L1236 223Q1292 220 1304 256L1311 255
- 1319 232 1404 114 1416 116 1458 47 1481 30Q1503 16 1490 42L1468 88Q1478 130 1452 126L1444 129
- 1487 158 1495 141 1503 141 1538 76Q1555 56 1567 95L1545 138 1534 168Q1565 210 1531 236
-L1527 269Q1517 299 1446 307L1404 335 1389 409 1363 446 1340 486 1305 518 1280 527 1291 568
- 1350 602 1366 632 1434 638Q1479 663 1449 705L1502 724 1544 770 1512 754 1542 782
- 1527 781 1508 789 1473 739 1435 726 1375 727 1302 693 1233 676 1198 657 1178 671
- 1247 719 1261 789 1205 851 1123 911 1021 913 1019 757 1066 739
- Q1042 692 1057 673L1051 656 1061 651Q1061 624 1086 626L1099 623 1113 602
- 1078 558Q1040 547 1035 518Q973 508 982 453L946 416 917 414Z
- M1264 309L1279 342 1299 293Z`),
-    "evenodd",
-  );
-  const texture = new CanvasTexture(c);
-  texture.flipY = false;
-  return texture;
-}
-
-// Articulated depth relief. Vertex weights taper across shoulders,
-// knees and loose fabric. Both collision landmarks and mesh use the same pose.
-export function diver(photo, field) {
-  const geometry = new PlaneGeometry(1, 1, 108, 116);
-  const material = new ShaderMaterial({
-    side: DoubleSide,
-    transparent: true,
-    uniforms: {
-      descent: { value: 0 },
-      photo: { value: photo },
-      mask: { value: contour() },
-    },
-    vertexShader: `varying vec2 coord;
- void main(){coord=vec2(uv.x,1.-uv.y);coord.x=.512+coord.x*.437;
- gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform float descent; uniform sampler2D photo,mask; varying vec2 coord;
+const V = (...a) => new Vector3(...a),
+  { sin, cos, PI } = Math;
+const shift = (p, ...a) => p.clone().add(V(...a));
+const mix = (p, q, k) => p.clone().lerp(q, k);
+const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
+// Local coordinates run from the shoulders towards the hem, with positive Z facing the viewer.
+export function diver(field) {
+  const mesh = new Group(),
+    parts = [];
+  const time = { value: 0 },
+    descent = { value: 0 };
+  const materials = [0, 1, 2].map(
+    (kind) =>
+      new ShaderMaterial({
+        side: DoubleSide,
+        uniforms: { time, descent, kind: { value: kind } },
+        vertexShader: `varying vec3 N,P;
+ void main(){N=normalMatrix*normal; P=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `varying vec3 N,P; uniform float time,descent,kind;
  void main(){
- vec4 c=texture2D(photo,coord);
- float edge=texture2D(mask,coord).r;
- float hair=smoothstep(.71,.81,coord.y)*(1.-smoothstep(.71,.79,coord.x));
- float loose=max(hair,smoothstep(.08,.16,c.g)*.38);
- edge*=1.-loose*smoothstep(.10,.255,c.g);
- if(edge<.08)discard;
- gl_FragColor=vec4(c.rgb,edge*(1.-smoothstep(.14,.79,descent)));
- }`,
-  });
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = -1;
-  const pos = geometry.attributes.position;
-  const clamp = (x) => Math.min(1, Math.max(0, x));
-  const blend = (x) => {
-    const q = clamp(x);
-    return q * q * (3 - 2 * q);
-  };
-  const nodes = Array.from({ length: pos.count }, (_, i) => {
-    const x = (0.512 + 0.437 * geometry.attributes.uv.getX(i)) * 1672;
-    const y = (1 - geometry.attributes.uv.getY(i)) * 941;
-    return bind(x, y);
-  });
-  function bind(x, y) {
-    const left = blend((1146 - x) / 145) * blend((615 - y) / 95);
-    const right = blend((x - 1240) / 165) * blend((y - 536) / 85);
-    const leg = blend((462 - y) / 255) * blend((x - 1262) / 162);
-    const calf = blend((265 - y) / 162) * leg;
-    const hair = blend((y - 686) / 180) * blend((1315 - x) / 124);
-    const cloth =
-      blend((Math.abs(x - 1205) - 50) / 135) * blend((y - 322) / 80);
-    return {
-      x,
-      y,
-      left,
-      right,
-      leg,
-      calf,
-      hair,
-      cloth,
-      z:
-        150 +
-        left * 45 -
-        right * 39 +
-        leg * 24 +
-        hair * 18 +
-        Math.cos((x - 1200) * 0.021) * 11,
-    };
-  }
-  const joints = [
-    [927, 400, 26],
-    [1007, 465, 37],
-    [1092, 537, 40],
-    [1138, 663, 75],
-    [1145, 753, 64],
-    [1189, 579, 78],
-    [1254, 490, 68],
-    [1312, 401, 63],
-    [1215, 341, 64],
-    [1180, 282, 52],
-    [1397, 263, 71],
-    [1464, 181, 59],
-    [1514, 121, 46],
-    [1308, 641, 53],
-    [1411, 678, 43],
-    [1500, 744, 29],
-  ].map(([x, y, r]) => ({ ...bind(x, y), r }));
-  let response = 0,
-    v = 0;
-  function pose(t, w, h, depth, dt, near, still, sleeve) {
-    const scale = Math.max(w / 1672, h / 941) * (1.035 + 0.17 * depth);
-    const ox = (w - 1672 * scale) * (sleeve ? 0.87 : w <= h ? 0.79 : 0.7);
-    const oy = (h - 941 * scale) * 0.5;
-    const wave = field.sample((ox + 1007 * scale) / w, (oy + 465 * scale) / h);
-    const handDistance = Math.hypot(
-      (field.pointer.x * w - ox) / scale - 973,
-      (field.pointer.y * h - oy) / scale - 421,
-    );
-    near += field.pointer.strength * 1.3 * Math.exp(-handDistance / 215);
-    v += dt * (near * 1.7 + wave[0] * 0.85 - response * 4.6 - v * 3.1);
-    response += dt * v;
-    const sway = still
-      ? 0
-      : Math.sin(0.61 * t) * 0.024 +
-        Math.sin(0.29 * t) * 0.017 +
-        response * 0.024;
-    const bob = still ? 0 : Math.sin(t * 0.89) * 9 + Math.sin(0.41 * t) * 6;
-    const l = still
-      ? 0
-      : 0.095 * Math.sin(0.74 * t) +
-        0.063 * Math.sin(t * 0.36) -
-        response * 0.115;
-    const r = still
-      ? 0
-      : 0.082 * Math.sin(0.72 * t + 2.3) -
-        0.034 * Math.cos(0.41 * t) +
-        response * 0.074;
-    const knee = still ? 0 : 0.066 * Math.sin(t * 0.67 + 0.8);
-    const kick = still ? 0 : 0.087 * Math.sin(t * 0.85 - 1.2);
-    const a = Math.sin(sway),
-      b = Math.cos(sway);
-    function transform(p) {
-      const { x, y, left, right, leg, calf, hair, cloth, z } = p;
-      const flow = still ? 0 : Math.sin(t * 1.37 - y * 0.014 + x * 0.004);
-      const dx =
-        x -
-        1220 -
-        (y - 550) * left * l -
-        (y - 610) * right * r -
-        (y - 430) * leg * knee -
-        (y - 223) * calf * kick +
-        hair * flow * 17 +
-        cloth * flow * 2;
-      const dy =
-        y -
-        494 +
-        (x - 1131) * left * l +
-        (x - 1230) * right * r +
-        (x - 1300) * leg * knee +
-        (x - 1410) * calf * kick +
-        cloth * flow * 4;
-      p.zw =
-        z +
-        left * l * 120 +
-        right * r * 150 +
-        flow * (hair * 15 + cloth * 5) +
-        leg * knee * 95;
-      const perspective = 1 + (p.zw - 150) * 0.00031;
-      p.sx = ox + scale * (1220 + (dx * b - dy * a) * perspective);
-      p.sy =
-        oy + scale * (494 + (dy * b + dx * a) * perspective + bob + depth * 63);
+ vec3 n=normalize(N); if(n.z<0.)n=-n;
+ float up=max(0.,dot(n,normalize(vec3(.48,.9,.06))));
+ float edge=pow(1.-abs(n.z),2.2);
+ float wave=sin(.032*P.x+.04*P.y+time*1.4+sin(.06*P.z+time));
+ float glint=pow(.5+.5*sin(.071*P.y+.04*P.z+wave*2.+time*.54),6.);
+ vec3 light=vec3(.18,.75,.73);
+ vec3 shade=vec3(.009,.053,.064)+vec3(.0,.022,.024)*(1.-smoothstep(-100.,90.,P.z));
+ float shine=up*(.036+.085*glint+.27*edge)+.047*edge;
+ if(kind==1.) {shade+=vec3(.058,.024,.017)*(.45+.55*up);shine*=1.45;}
+ if(kind==2.) shine*=.69;
+ gl_FragColor=vec4((shade+light*shine)* (1.-.27*descent),1.);}`,
+      }),
+  );
+  let index = 0;
+  // Reuse indexed ring surfaces. Transport the section axis along each spine.
+  function tube(
+    kind,
+    points,
+    widths,
+    steps = 16,
+    sides = 12,
+    fold = 0,
+    profile = false,
+  ) {
+    let part = parts[index++];
+    if (!part) {
+      const geo = new BufferGeometry(),
+        ids = [];
+      geo.setAttribute(
+        "position",
+        new Float32BufferAttribute(
+          new Float32Array((steps + 1) * sides * 3),
+          3,
+        ),
+      );
+      for (let i = 0; i < steps; i++)
+        for (let j = 0; j < sides; j++) {
+          const a = i * sides + j,
+            b = i * sides + ((j + 1) % sides);
+          ids.push(a, b, a + sides, b, b + sides, a + sides);
+        }
+      geo.setIndex(ids);
+      part = new Mesh(geo, materials[kind]);
+      part.frustumCulled = false;
+      mesh.add(part);
+      parts.push(part);
     }
-    for (let i = 0; i < nodes.length; i++) {
-      const p = nodes[i];
-      transform(p);
-      pos.setXYZ(i, p.sx, h - p.sy, p.zw);
-    }
-    pos.needsUpdate = true;
-    for (const p of joints) {
-      const oldX = p.sx,
-        oldY = p.sy;
-      transform(p);
-      p.radius = p.r * scale;
-      if (oldX !== undefined && !still && dt > 0) {
-        const speed = Math.hypot(oldX - p.sx, oldY - p.sy);
-        if (speed < 5 && depth < 0.75)
-          field.push(
-            p.sx / w,
-            p.sy / h,
-            0.024,
-            Math.min(0.014, speed * 0.008) * Math.sin(t * 2.3 + p.y),
-          );
+    const geo = part.geometry,
+      pos = geo.attributes.position;
+    const path = new CatmullRomCurve3(
+      points,
+      false,
+      "catmullrom",
+      0.45,
+    ).getPoints(steps);
+    let axis = V(0, 0, 1);
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps,
+        q = u * (widths.length - 1),
+        j = Math.min(widths.length - 2, Math.floor(q)),
+        a = widths[j],
+        b = widths[j + 1];
+      const rw = a[0] + (b[0] - a[0]) * (q - j),
+        rd = (a[1] ?? a[0]) + ((b[1] ?? b[0]) - (a[1] ?? a[0])) * (q - j);
+      const tangent =
+        fold > 0.2
+          ? V(1, 0.91 - 0.74 * u, 0.02).normalize()
+          : profile
+            ? V(0, 1, 0)
+            : path[Math.min(i + 1, steps)]
+                .clone()
+                .sub(path[Math.max(0, i - 1)])
+                .normalize();
+      const lateral = V().crossVectors(tangent, axis).normalize();
+      axis.crossVectors(lateral, tangent).normalize();
+      const c = path[i];
+      for (let k = 0; k < sides; k++) {
+        const angle = (2 * PI * k) / sides;
+        const phase =
+          angle * 7 + 3 * u + sin(angle * 3 + u * 4 - time.value * 1.2);
+        const r =
+          1 +
+          fold *
+            (0.3 + 0.7 * u) *
+            (0.69 * sin(phase) + 0.31 * cos(phase * 2 + u * 2));
+        let x = rw * cos(angle) * r,
+          z = rd * sin(angle) * r;
+        if (profile)
+          x -=
+            (a[2] + (b[2] - a[2]) * (q - j)) * Math.max(0, -cos(angle)) ** 22;
+        const ripple =
+          fold > 0.2
+            ? u ** 3 *
+              (39 * sin(4 * angle + time.value) +
+                23 * cos(7 * angle - time.value))
+            : 0;
+        pos.setXYZ(
+          i * sides + k,
+          c.x + x * lateral.x + z * axis.x + ripple * tangent.x,
+          c.y + x * lateral.y + z * axis.y + ripple * tangent.y,
+          c.z + x * lateral.z + z * axis.z + ripple * tangent.z,
+        );
       }
     }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+  const targets = [],
+    last = [];
+  function pose(t, w, h, depth, dt, fish, still, sleeve, x0, y0, radius) {
+    index = 0;
+    time.value = t;
+    descent.value = depth;
+    const dive = depth * depth * (3 - 2 * depth),
+      mobile = w / h < 0.85,
+      portrait = w / h < 1.34;
+    const scale =
+      Math.min(w / (mobile ? 682 : 1110), h / 890) * (1 - 0.25 * dive);
+    const ox = w * 0.55 + scale * 27 * sin(0.52 * t),
+      oy = h * (mobile ? 0.46 : 0.42) + scale * 22 * sin(0.88 * t);
+    const [currentX, currentY] = field.sample(0.55, 0.42);
+    const spin =
+      (portrait ? 1.03 * dive : 0) + 0.067 * sin(t * 0.66) + 0.045 * currentX;
+    const X =
+      ox +
+      ((portrait
+        ? x0 + 0.48 * radius + scale * 139
+        : x0 + radius * 0.93 + scale * 315) -
+        ox) *
+        dive;
+    const Y =
+      oy +
+      ((portrait ? y0 + 0.59 * radius + scale * 258 : y0 + scale * 8) - oy) *
+        dive;
+    mesh.rotation.z = -spin;
+    const zs = Math.min(scale, 1.15);
+    mesh.position.set(X, h - Y, 148);
+    mesh.scale.set(scale, -scale, zs);
+    const joints = [];
+    function joint(p, r, hand = false) {
+      const j = {
+        sx: X + (p.x * cos(spin) - p.y * sin(spin)) * scale,
+        sy: Y + (p.x * sin(spin) + p.y * cos(spin)) * scale,
+        zw: 148 + p.z * zs,
+        radius: r * scale,
+        hand,
+      };
+      joints.push(j);
+      return j;
+    }
+    const roll = 0.7 * t,
+      breath = sin(1.3 * t),
+      hip = V(146 + 12 * sin(roll), 157 + 16 * cos(roll), 14 * sin(roll));
+    const neck = V(-30, -34, 0);
+    tube(1, [V(), neck, V(-47, -65, 0)], [[29], [24], [26]]);
+    tube(
+      0,
+      [
+        neck,
+        V(-5, -6),
+        V(19, 34),
+        V(51, 74),
+        V(92, 110),
+        hip,
+        shift(hip, 32, 19, 0),
+      ],
+      [
+        [15, 24],
+        [46, 72],
+        [61 + breath * 2, 74],
+        [49, 58],
+        [40, 52],
+        [62, 83],
+        [35, 57],
+      ],
+      30,
+      48,
+      0.064,
+    );
+    joint(V(), 60);
+    joint(hip, 66);
+    // Resolve two fixed-length bones with a pole vector to keep the elbows below the hands.
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1,
+        phase = t * 0.96 + i * 2.8;
+      const shoulder = V(side * 11, -side * 4, side * 59);
+      const rest = V(
+        i ? -148 : -242 + 32 * sin(phase),
+        i ? 174 + 39 * sin(phase) : -17 + 58 * sin(phase),
+        side * 92,
+      );
+      let focus,
+        score = 205;
+      for (const f of fish) {
+        if (!(f.len > 1) || f.x < 0 || f.x > w || f.y < 0 || f.y > h) continue;
+        const p = V(
+          (f.x - X) / scale,
+          (f.y - Y) / scale,
+          (310 * f.distance - 148) / zs,
+        );
+        p.applyAxisAngle(V(0, 0, 1), -spin);
+        const cost = p.distanceTo(rest);
+        if (cost < score) {
+          score = cost;
+          focus = p;
+        }
+      }
+      if (focus) rest.lerp(shift(focus, 57, 10, 0), 0.76 * (1 - score / 260));
+      rest.lerp(V(-249, i ? 111 : -67, side * 74), dive);
+      const target = (targets[i] ??= rest.clone());
+      target.lerp(rest, still ? 1 : 1 - Math.exp(-dt * 2.25));
+      const dir = target.clone().sub(shoulder),
+        d = clamp(dir.length(), 120, 271);
+      dir.normalize();
+      const wrist = shoulder.clone().addScaledVector(dir, d);
+      const along = (d * d + 145 ** 2 - 130 ** 2) / (2 * d);
+      const pole = V(0.22, 1, 0.48 * side);
+      pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+      const elbow = shoulder
+        .clone()
+        .addScaledVector(dir, along)
+        .addScaledVector(pole, Math.sqrt(145 ** 2 - along ** 2));
+      tube(
+        1,
+        [
+          shoulder,
+          mix(shoulder, elbow, 0.48),
+          elbow,
+          mix(elbow, wrist, 0.33),
+          wrist,
+        ],
+        [[29], [23], [17], [18], [11, 12]],
+        24,
+        16,
+      );
+      tube(
+        0,
+        [
+          shift(shoulder, 15, 9, -10 * side),
+          shoulder,
+          mix(shoulder, elbow, 0.41),
+          mix(shoulder, elbow, 0.82),
+        ],
+        [[18], [31], [31], [26]],
+        16,
+        32,
+        0.18,
+      );
+      const angle = 0.22 * sin(phase) - 0.14 + (i ? 0.44 : 0) + 0.4 * dir.y;
+      const point = (length, spread, curl) =>
+        shift(
+          wrist,
+          -length * cos(angle) + spread * sin(angle) * 0.83,
+          length * sin(angle) + spread * cos(angle) * 0.83 + curl,
+          side * (spread * 0.55 + length * 0.17),
+        );
+      tube(
+        1,
+        [wrist, point(18, 0, 0), point(37, 0, 0), point(43, 0, 0)],
+        [[11], [15, 10], [16, 9], [6, 5]],
+        10,
+      );
+      for (let k = 0; k < 5; k++) {
+        const offset = (k - 1.5) * 7,
+          l = [37, 41, 37, 29, 26][k],
+          start = k === 4 ? 14 : 34;
+        const digits = [0, 0.4, 0.76, 1].map((u) =>
+          point(
+            start + u * l,
+            k === 4
+              ? -9 - 19 * u
+              : offset * (1 + u * (0.61 + 0.23 * sin(phase))),
+            u * u * (6 + 5 * sin(phase + k * 0.51)),
+          ),
+        );
+        tube(1, digits, [[4.7], [4], [3.1], [0.6]], 8, 8);
+      }
+      joint(shoulder, 32);
+      joint(elbow, 22);
+      joint(mix(elbow, wrist, 0.5), 16);
+      const palm = joint(point(48, 0, 0), 27, true);
+      if (last[i] && !still) {
+        const speed = clamp((palm.sy - last[i].sy) / h, -0.025, 0.025);
+        field.push(palm.sx / w, palm.sy / h, 0.032, speed * 3.4);
+      }
+      last[i] = palm;
+    }
+    const tilt = 0.05 + 0.11 * sin(roll) - 0.001 * targets[0].y;
+    const head = (x, y, z) =>
+      V(
+        -55 + x * cos(tilt) + y * sin(tilt),
+        -83 + y * cos(tilt) - x * sin(tilt),
+        z,
+      );
+    const face = [
+      [-57, 5, 2, 2],
+      [-52, 5, 23, 24],
+      [-42, 5, 37, 35],
+      [-28, 5, 45, 41],
+      [-12, 3, 46, 43],
+      [-4, 2, 44, 42],
+      [4, 2, 44, 40, 6],
+      [10, 1, 43, 39, 12],
+      [14, 1, 43, 38, 3],
+      [19, 1, 42, 36, 6],
+      [23, 0, 40, 34, 4],
+      [26, 0, 39, 33, 5],
+      [31, 0, 37, 30, 2],
+      [39, -4, 33, 26, 1],
+      [44, -9, 24, 20],
+      [46, -13, 10, 10],
+      [46, -16, 1, 1],
+    ];
+    tube(
+      1,
+      face.map(([y, x]) => head(x, y, 0)),
+      face.map(([, , x, z, n = 0]) => [x, z, n]),
+      48,
+      52,
+      0,
+      true,
+    );
+    joint(head(0, 0, 0), 48);
+    tube(
+      2,
+      [
+        head(-6, -65, 0),
+        head(-1, -46, 0),
+        head(11, -18, 0),
+        head(24, 12, 0),
+        head(27, 34, 0),
+      ],
+      [[8], [47, 43], [46, 48], [34, 42], [19, 25]],
+      24,
+      24,
+      0.072,
+    );
+    // Locks trail the head, with a phase delay increasing towards the tips.
+    for (let k = 0; k < 74; k++) {
+      const a = k * 2.4,
+        length = 138 + 132 * (0.5 + 0.5 * sin(7.73 * k)),
+        r = k < 14 ? 10 : k < 35 ? 4 : 1.45;
+      const locks = Array.from({ length: 10 }, (_, j) => {
+        const u = j / 9,
+          s = u * length;
+        return head(
+          1 +
+            27 * cos(a) +
+            s * (0.87 + 0.17 * cos(a)) +
+            u * 12 * sin(7 * u - t + a * 0.13),
+          -24 +
+            20 * sin(a) -
+            s * (0.41 + 0.24 * sin(a)) +
+            u * 37 * cos(6 * u - t * 1.2 + a * 0.07) +
+            u * 14 * sin(11 * u - t * 1.8 + a * 0.22) +
+            u * u * 36 * currentY,
+          35 * cos(a) + u * 44 * sin(a + 0.87 * t - u * 5),
+        );
+      });
+      tube(2, locks, [[r], [r * 0.89], [r * 0.52], [r * 0.2], [0.08]], 26, 6);
+    }
+    const knees = [],
+      ankles = [];
+    for (const side of [-1, 1]) {
+      const kick = side * sin(t * 1.24),
+        leg = shift(hip, 0, 0, side * 38);
+      const a = 0.68 + side * 0.29 + 0.18 * kick,
+        b = a - 0.68 - 0.26 * side - 0.31 * side * sin(t * 1.24 - 0.83);
+      const knee = shift(leg, 192 * cos(a), 192 * sin(a), side * 27),
+        ankle = shift(knee, 192 * cos(b), 192 * sin(b), side * 12);
+      const foot = (u) => shift(ankle, u * cos(b + 0.27), u * sin(b + 0.27), 0);
+      tube(
+        1,
+        [
+          leg,
+          mix(leg, knee, 0.5),
+          knee,
+          mix(knee, ankle, 0.35),
+          ankle,
+          foot(36),
+          foot(78),
+          foot(90),
+        ],
+        [[44], [36], [23], [27], [14], [17, 21], [11, 18], [1]],
+        36,
+        16,
+      );
+      knees.push(knee);
+      ankles.push(ankle);
+      joint(knee, 48);
+      joint(ankle, 20);
+    }
+    const knee = mix(...knees, 0.5),
+      ankle = mix(...ankles, 0.5),
+      flare = knees[0].distanceTo(knees[1]) * 0.48;
+    tube(
+      0,
+      [
+        shift(hip, -57, -51, 0),
+        hip,
+        mix(hip, knee, 0.46),
+        knee,
+        mix(knee, ankle, 0.38),
+        shift(mix(knee, ankle, 0.73), 15, -6 + 18 * sin(t), 0),
+      ],
+      [
+        [40, 53],
+        [70, 88],
+        [66 + flare * 0.42, 95],
+        [50 + flare, 114],
+        [69 + flare, 126],
+        [76 + flare, 124],
+      ],
+      44,
+      96,
+      0.265,
+    );
     return joints;
   }
   return { mesh, pose };
