@@ -118,6 +118,10 @@ $("#loop").onclick = () =>
   $("#loop").setAttribute("aria-pressed", (audio.loop = !audio.loop));
 $("#immerse").onclick = () => {
   const deep = document.body.classList.toggle("deep");
+  $("#immerse").setAttribute(
+    "aria-label",
+    deep ? "Exit immersive mode" : "Immersive mode",
+  );
   $("#immerse").setAttribute("aria-pressed", deep);
   $("#immerse span").textContent = deep
     ? "Exit immersive mode"
@@ -176,3 +180,60 @@ if (!reduced.matches) {
     () => ($("canvas").hidden = true),
   );
 }
+
+// Turn the record by hand. A full turn scrubs through thirty seconds.
+const vinyl = $(".vinyl"),
+  label = $(".label");
+let drag,
+  rotation = 0,
+  lastTime = 0;
+function spin() {
+  const t = audio.currentTime;
+  if (!reduced.matches || drag) rotation += (t - lastTime) * 12;
+  lastTime = t;
+  label.style.transform = "rotate(" + rotation + "deg)";
+}
+gsap.ticker.add(spin);
+function angle(e) {
+  const r = vinyl.getBoundingClientRect();
+  return Math.atan2(
+    e.clientY - r.top - r.height / 2,
+    e.clientX - r.left - r.width / 2,
+  );
+}
+vinyl.onpointerdown = (e) => {
+  if (e.button !== 0 || drag || !Number.isFinite(audio.duration)) return;
+  drag = {
+    angle: angle(e),
+    moving: false,
+    resume: !audio.paused,
+    id: e.pointerId,
+  };
+  vinyl.setPointerCapture(e.pointerId);
+};
+vinyl.onpointermove = (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  const a = angle(e),
+    diff = a - drag.angle;
+  const step = Math.atan2(Math.sin(diff), Math.cos(diff));
+  if (!drag.moving && Math.abs(step) < 0.025) return;
+  drag.moving = true;
+  audio.pause();
+  audio.currentTime = Math.max(
+    0,
+    Math.min(audio.duration, audio.currentTime + (step * 15) / Math.PI),
+  );
+  drag.angle = a;
+  progress();
+  spin();
+};
+vinyl.onlostpointercapture = (e) => {
+  if (!drag || drag.id !== e.pointerId) return;
+  if (!drag.moving || (drag.resume && audio.currentTime < audio.duration))
+    toggle();
+  drag = null;
+};
+audio.addEventListener("play", () => document.body.classList.add("playing"));
+audio.addEventListener("ended", () =>
+  document.body.classList.remove("playing"),
+);

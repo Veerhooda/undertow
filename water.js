@@ -90,6 +90,10 @@ export async function water(canvas, image, audio, peaks, peak, reduced) {
     if (!frame) frame = requestAnimationFrame(render);
   }
   function render(now) {
+    if (!document.body.classList.contains("deep")) {
+      frame = 0;
+      return;
+    }
     frame = 0;
     if (reduced.matches || gl.isContextLost()) {
       canvas.style.opacity = 0;
@@ -139,5 +143,9 @@ export async function water(canvas, image, audio, peaks, peak, reduced) {
   window.addEventListener("pointermove", ripple);
   window.addEventListener("pointerdown", ripple);
   audio.addEventListener("play", start);
+  new MutationObserver(start).observe(document.body, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
   reduced.addEventListener("change", start);
 }
