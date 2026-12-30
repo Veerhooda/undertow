@@ -59,11 +59,24 @@
             </div>
           </div>
           <div class="sleeve">
-            <div class="print"><span>NERA</span><span>Undertow</span></div>
-            <div class="stamp">
-              <img src="./mark.svg" alt="" />LOW TIDE<br />RECORDS
+            <button
+              class="front"
+              aria-label="Flip sleeve to explore track chapters"
+            >
+              <span class="print"><span>NERA</span><span>Undertow</span></span>
+              <span class="stamp">
+                <img src="./mark.svg" alt="" />LOW TIDE<br />RECORDS
+              </span>
+              <span class="smallprint">LT—001 &nbsp; / &nbsp; SIDE A</span>
+              <span class="fliptag">↻ FLIP</span>
+            </button>
+            <div class="reverse" hidden>
+              <div class="liner">
+                Undertow <button id="back">↻ FRONT</button>
+              </div>
+              <div class="linerMeta">NERA &nbsp; / &nbsp; TRACK CHAPTERS</div>
+              <div class="chapters"></div>
             </div>
-            <div class="smallprint">LT—001 &nbsp; / &nbsp; SIDE A</div>
           </div>
         </div>
         <aside>
@@ -78,6 +91,13 @@
             <path d="M85 49 Q31 50 15 6 m-5 17 5-17 18 9" /></svg
           >Drag vinyl to seek
         </div>
+      </section>
+      <section class="ocean" aria-label="Underwater controls">
+        <div class="depth">
+          <span>NERA &nbsp; / &nbsp; UNDERTOW</span
+          ><output aria-live="off">00 M</output>
+        </div>
+        <button class="dive">Hold to dive</button>
       </section>
       <section class="deck" aria-label="Music player">
         <div class="controls">
@@ -117,8 +137,9 @@
       <h2 id="heading">UNDERTOW</h2>
       <div id="details">
         <p>
-          A two-step rhythm under a wash of synths. Put on headphones and move
-          across the water as you listen.
+          A two-step rhythm under a wash of synths. Flip the sleeve to jump
+          between chapters. In immersive mode, hold the water or the D key to
+          dive. Release to surface.
         </p>
         <dl>
           <dt>Artist</dt>

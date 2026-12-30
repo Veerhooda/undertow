@@ -699,3 +699,222 @@ h1 {
     object-position: 89% 50%;
   }
 }
+.front,
+.reverse {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--paper);
+  text-align: left;
+}
+.front:hover {
+  color: var(--paper);
+}
+.front:active {
+  transform: none;
+}
+.sleeve:after {
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      90deg,
+      #fff3,
+      transparent 1%,
+      #0003 1.6%,
+      #fff2 2.1%,
+      transparent 3%
+    ),
+    radial-gradient(
+      circle at var(--x, 0%) var(--y, 0%),
+      #ffffff35,
+      transparent 56%
+    );
+}
+.fliptag {
+  position: absolute;
+  right: 5%;
+  top: 5%;
+  font: 3.1cqh var(--mono);
+  background: #141511df;
+  color: white;
+  padding: 1cqh 2cqh;
+  border: 1px solid #fff8;
+}
+.front:hover .fliptag {
+  background: var(--acid);
+}
+.reverse {
+  background: var(--acid);
+  padding: 5% 7%;
+  color: var(--ink);
+}
+.liner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: var(--serif);
+  font-size: 10cqh;
+  letter-spacing: -0.08em;
+}
+.linerMeta,
+#back,
+.chapters time {
+  font: 3.6cqh var(--mono);
+}
+.reverse button {
+  min-height: 0;
+  color: var(--ink);
+}
+#back {
+  padding: 3cqh 0;
+}
+.chapters {
+  margin-top: 4cqh;
+}
+.chapters button {
+  width: 100%;
+  height: 13cqh;
+  border-top: 1px solid #1c191678;
+  font: 750 5cqh "Manrope Variable";
+  justify-content: space-between;
+}
+.chapters button:hover,
+.chapters button[aria-current="true"],
+#back:hover {
+  color: white;
+}
+.reverse[hidden],
+.front[hidden],
+.ocean {
+  display: none;
+}
+.deep .ocean {
+  display: flex;
+  position: absolute;
+  inset: 0 0 clamp(90px, 14vh, 154px);
+  touch-action: none;
+  user-select: none;
+  color: #fff;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 3vw;
+  cursor: crosshair;
+}
+.depth {
+  position: absolute;
+  left: 3.8vw;
+  top: 5vh;
+  font: 12px var(--mono);
+  letter-spacing: 0.12em;
+  text-shadow: 0 1px 4px #0007;
+}
+.depth output {
+  display: block;
+  font: 400 clamp(40px, 5vw, 74px) Anton;
+  letter-spacing: -0.03em;
+  margin-top: 6px;
+}
+.dive {
+  font: 12px var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid #fff9;
+  background: #00232755;
+  backdrop-filter: blur(5px);
+  padding: 0 22px;
+  border-radius: 30px;
+  touch-action: none;
+}
+.dive:hover,
+.dive:active {
+  color: white;
+}
+.dive:before {
+  content: "↓";
+  font-size: 20px;
+}
+.diving .dive:before {
+  content: "↑";
+}
+.diving .deck {
+  opacity: 0.25;
+}
+.deep .deck {
+  transition: opacity 0.4s;
+  z-index: 1;
+  pointer-events: none;
+}
+.deep .deck > * {
+  pointer-events: auto;
+}
+.deep main {
+  min-height: 0;
+}
+.deep .shade {
+  background:
+    linear-gradient(#001c2866, transparent 30%, transparent 58%, #001015ee),
+    rgba(0, 21, 58, var(--darkness, 0));
+}
+.deep .art {
+  transform: scale(var(--zoom, 1));
+}
+@media (max-width: 640px) {
+  .deep .ocean {
+    bottom: 145px;
+    padding-bottom: 16px;
+  }
+  .depth {
+    left: 5vw;
+  }
+  .deep #immerse span {
+    display: none;
+  }
+  .deep #immerse {
+    padding: 0 10px;
+  }
+  .fliptag {
+    font-size: 3.8cqh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deep :is(.art, canvas, .shade) {
+    animation: submerge 0.8s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  }
+  @keyframes submerge {
+    from {
+      clip-path: circle(0% at 59% 58%);
+    }
+    to {
+      clip-path: circle(90% at 59% 58%);
+    }
+  }
+}
+.deep #immerse {
+  color: white;
+}
+@media (max-width: 640px) {
+  .deep #immerse {
+    background: #00161dcc;
+    border: 1px solid #ffffff80;
+    border-radius: 50%;
+    width: 44px;
+    justify-content: center;
+  }
+  .deep #immerse svg {
+    width: 20px;
+    height: 20px;
+  }
+  .deep .shade {
+    background:
+      linear-gradient(#001c2899, transparent 30%, transparent 58%, #001015ee),
+      rgba(0, 21, 58, var(--darkness, 0));
+  }
+}
+.chapters button[aria-current="true"] {
+  color: #111;
+}
+.chapters button[aria-current="true"] span:before {
+  content: "▶ ";
+  font-size: 0.75em;
+}

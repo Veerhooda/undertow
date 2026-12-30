@@ -1,6 +1,6 @@
 # Undertow
 
-Vinyl edition
+[Play the vinyl edition](https://veerhooda.github.io/undertow/)
 
 A mobile-first release page for a fictional artist, Nera, on Low Tide Records. Play the full 1:54 instrumental, scrub through its waveform, loop it, download the MP3 or artwork, and share a link. No sign-in or streaming subscription needed.
 
@@ -12,6 +12,9 @@ Use Node.js 22.12+ and npm. Run `npm ci` followed by `npm run dev`. Open the URL
 
 ## Listening notes
 
+- Flip the sleeve to reveal five chapter cues. Select a title to play from that point in the same recording.
+- In immersive mode, hold the water or press D to descend. A Web Audio low-pass filter rolls off the high frequencies as the depth meter rises. Release to restore the full mix. The depth is an artistic control, not a physical measurement.
+
 - Enter immersive mode and tap the water or move the pointer to send a ripple through the cover. Immersive mode clears the type and increases the refraction. Escape brings the interface back.
 - Space toggles playback from the page. Tab to the waveform and use the arrow keys to seek. Reduced-motion settings keep the cover still.
 - The waveform uses 12 RMS samples per second measured from the MP3 with FFmpeg and Python. The WebGL fragment shader reads those same levels at the playhead. A regular image stays underneath if WebGL is unavailable.
@@ -19,6 +22,6 @@ Use Node.js 22.12+ and npm. Run `npm ci` followed by `npm run dev`. Open the URL
 
 ## Production
 
-Built with Codex, vanilla JavaScript, Vite, GSAP, Lucide and WebGL. Fontsource serves Bodoni Moda, Anton, Manrope and IBM Plex Mono locally. The instrumental and cover were generated for this concept with OpenAI Sound and ImageGen respectively.
+Built with Codex, vanilla JavaScript, Vite, GSAP, Lucide, Web Audio and WebGL. Fontsource serves Bodoni Moda, Anton, Manrope and IBM Plex Mono locally. The instrumental and cover were generated for this concept with OpenAI Sound and ImageGen respectively.
 
 Next I’d add a release editor that generates the waveform and lets a label set separate desktop and phone focal points for each new cover.

@@ -155,16 +155,20 @@ $("#close").onclick = () => modal.close();
 modal.onclick = (e) => {
   if (e.target === modal && !modal.matches(":hover")) modal.close();
 };
-const message = encodeURIComponent("Undertow by Nera — " + location.href);
+const shareURL =
+  location.protocol === "file:" || location.hostname === "localhost"
+    ? "https://veerhooda.github.io/undertow/"
+    : location.href;
+const message = encodeURIComponent("Undertow by Nera — " + shareURL);
 $("#wa").href = "https://wa.me/?text=" + message;
 $("#mail").href = "mailto:?subject=Undertow%20by%20Nera&body=" + message;
 $("#copy").onclick = async () => {
   try {
-    await navigator.clipboard.writeText(location.href);
+    await navigator.clipboard.writeText(shareURL);
     $("#copy").firstChild.textContent = "Link copied";
     setTimeout(() => ($("#copy").firstChild.textContent = "Copy link"), 2000);
   } catch {
-    window.prompt("Copy this link", location.href);
+    window.prompt("Copy this link", shareURL);
   }
 };
 if (!reduced.matches) {
@@ -193,7 +197,9 @@ function spin() {
   lastTime = t;
   label.style.transform = "rotate(" + rotation + "deg)";
 }
-gsap.ticker.add(spin);
+audio.addEventListener("play", () => gsap.ticker.add(spin));
+audio.addEventListener("pause", () => gsap.ticker.remove(spin));
+audio.addEventListener("seeked", spin);
 function angle(e) {
   const r = vinyl.getBoundingClientRect();
   return Math.atan2(
@@ -237,3 +243,169 @@ audio.addEventListener("play", () => document.body.classList.add("playing"));
 audio.addEventListener("ended", () =>
   document.body.classList.remove("playing"),
 );
+
+const sleeve = $(".sleeve"),
+  front = $(".front"),
+  reverse = $(".reverse");
+let flipping = false;
+function flip(show) {
+  if (flipping) return;
+  flipping = true;
+  const swap = () => {
+    front.hidden = show;
+    reverse.hidden = !show;
+    (show ? $("#back") : front).focus({ preventScroll: true });
+  };
+  if (reduced.matches) {
+    swap();
+    flipping = false;
+    return;
+  }
+  gsap
+    .timeline({
+      onComplete: () => {
+        flipping = false;
+      },
+    })
+    .to(sleeve, {
+      transformPerspective: 1000,
+      rotationY: 90,
+      rotationX: 0,
+      scale: 1.05,
+      duration: 0.28,
+      ease: "power2.in",
+    })
+    .call(swap)
+    .set(sleeve, { rotationY: -90 })
+    .to(sleeve, { rotationY: 0, scale: 1, duration: 0.38, ease: "power2.out" });
+}
+front.onclick = () => flip(true);
+$("#back").onclick = () => flip(false);
+sleeve.onpointermove = (e) => {
+  if (flipping || reduced.matches || e.pointerType !== "mouse") return;
+  const r = sleeve.getBoundingClientRect(),
+    x = (e.clientX - r.left) / r.width,
+    y = (e.clientY - r.top) / r.height;
+  sleeve.style.setProperty("--x", 100 * x + "%");
+  sleeve.style.setProperty("--y", 100 * y + "%");
+  gsap.to(sleeve, {
+    transformPerspective: 1000,
+    rotationY: (x - 0.5) * 12,
+    rotationX: (0.5 - y) * 12,
+    duration: 0.35,
+    overwrite: "auto",
+  });
+};
+sleeve.onpointerleave = () => {
+  if (!flipping)
+    gsap.to(sleeve, {
+      rotationY: 0,
+      rotationX: 0,
+      duration: 0.45,
+      overwrite: "auto",
+    });
+};
+const cues = [
+  [0, "Surface"],
+  [15, "First swell"],
+  [60, "Drift"],
+  [75, "Undertow"],
+  [105, "Afterglow"],
+];
+const chapters = cues.map(([at, name]) => {
+  const btn = document.createElement("button");
+  btn.innerHTML = "<span>" + name + "</span><time>" + clock(at) + "</time>";
+  btn.onclick = () => {
+    audio.currentTime = at;
+    progress();
+    if (audio.paused) toggle();
+  };
+  $(".chapters").append(btn);
+  return btn;
+});
+function markChapter() {
+  const active = cues.findLastIndex(([at]) => at <= audio.currentTime);
+  chapters.forEach((btn, i) => btn.setAttribute("aria-current", i === active));
+}
+audio.addEventListener("timeupdate", markChapter);
+markChapter();
+
+// The fixed, local recording stays in a single audio graph throughout a dive.
+const ocean = $(".ocean"),
+  dive = $(".dive"),
+  meter = $(".depth output");
+let ctx,
+  filter,
+  depth = 0,
+  target = 0,
+  raf = 0,
+  then = 0;
+function updateDepth(now) {
+  const dt = Math.min(0.05, (now - then) / 1000);
+  then = now;
+  depth += (target - depth) * (1 - Math.exp(-dt * (target ? 1.15 : 2.4)));
+  if (Math.abs(depth - target) < 0.003) depth = target;
+  ocean.dataset.depth = depth;
+  meter.value = String(Math.round(depth * 40)).padStart(2, "0") + " M";
+  document.body.style.setProperty("--darkness", depth * 0.46);
+  document.body.style.setProperty(
+    "--zoom",
+    reduced.matches ? 1 : 1 + depth * 0.14,
+  );
+  if (filter)
+    filter.frequency.setTargetAtTime(
+      20000 * Math.pow(0.032, depth),
+      ctx.currentTime,
+      0.045,
+    );
+  raf = target !== depth ? requestAnimationFrame(updateDepth) : 0;
+}
+function diving(on) {
+  if (on && !document.body.classList.contains("deep")) return;
+  if (on && window.AudioContext && !ctx) {
+    try {
+      ctx = new AudioContext();
+      filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.Q.value = -3;
+      filter.frequency.value = 20000;
+      filter.connect(ctx.destination);
+      ctx.createMediaElementSource(audio).connect(filter);
+    } catch {
+      filter = null;
+    }
+  }
+  if (on) ctx?.resume().catch(() => {});
+  target = on ? 1 : 0;
+  document.body.classList.toggle("diving", on);
+  dive.textContent = on ? "Release to surface" : "Hold to dive";
+  if (!raf) {
+    then = performance.now();
+    raf = requestAnimationFrame(updateDepth);
+  }
+}
+ocean.onpointerdown = (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  ocean.setPointerCapture(e.pointerId);
+  diving(true);
+};
+ocean.onlostpointercapture = () => diving(false);
+window.addEventListener("blur", () => {
+  if (target) diving(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (
+    e.code === "KeyD" ||
+    (e.target === dive && ["Space", "Enter"].includes(e.code))
+  ) {
+    e.preventDefault();
+    diving(true);
+  }
+});
+document.addEventListener("keyup", (e) => {
+  if (["KeyD", "Space", "Enter"].includes(e.code) && target) diving(false);
+});
+$("#immerse").addEventListener("click", () => {
+  if (!document.body.classList.contains("deep")) diving(false);
+});

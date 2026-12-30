@@ -23,20 +23,51 @@ export async function water(canvas, image, audio, peaks, peak, reduced) {
     `precision highp float;
     varying vec2 uv;
     uniform sampler2D cover;
-    uniform vec2 crop,offset,cursor;
-    uniform float time,energy,age,ratio;
+    uniform vec2 crop,offset;
+    uniform vec3 rings[6];
+    uniform float time,energy,ratio,depth;
+    float grain(vec2 p){
+      vec3 a=fract(p.xyx*vec3(.11369,.13787,.11987));
+      a+=dot(a,a.yzx+19.19);
+      return fract((a.x+a.y)*a.z);
+    }
+    float plankton(vec2 p,float z){
+      p=p*(9.+z*11.)+vec2(.38*sin(time*.45+p.y*4.+z),time*(.31+z*.17)+z*23.);
+      vec2 cell=floor(p);
+      float a=grain(cell);
+      vec2 local=fract(p)-.2-.6*vec2(a,grain(cell+15.));
+      float d=length(local);
+      float size=.013+.046*a*a;
+      return (1.-smoothstep(.0,size,d))*(.55+.35*sin(6.*a+time))*a;
+    }
     void main(){
       vec2 aspect=vec2(ratio,1.);
-      vec2 delta=(uv-cursor)*aspect;
-      float r=length(delta);
-      float ring=r-age*.31;
-      float wake=sin(70.*ring)*exp(-45.*ring*ring-1.6*age);
+      vec2 bend=vec2(0.);
+      float shine=0.;
+      for(int i=0;i<6;i++){
+        vec2 delta=(uv-rings[i].xy)*aspect;
+        float age=max(0.,time-rings[i].z);
+        float r=length(delta);
+        float ring=r-age*.29;
+        float wake=sin(92.*ring)*exp(-180.*ring*ring-1.45*age);
+        bend+=.014*wake*delta/(r+.001);
+        shine+=wake*.13;
+      }
       vec2 p=uv*aspect;
       vec2 drift=vec2(sin(p.y*24.+time+sin(p.x*13.-time)),
                       cos(p.x*19.-time+sin(p.y*8.+time)));
-      vec2 q=uv+(.012*wake*delta/(r+.001)+energy*.004*drift)/aspect;
+      vec2 q=uv+(bend+(.001+energy*.0025+depth*.003)*drift)/aspect;
+      q=.5+(q-.5)/(1.025+depth*.19+energy*.006);
+      q.y+=depth*.065;
       vec3 col=texture2D(cover,offset+q*crop).rgb;
-      gl_FragColor=vec4(col*(1.+.08*wake+energy*.055),1.);
+      p+=bend*2.;
+      p=(p-.5*aspect)/(1.+depth*.22)+vec2(0.,depth*.24);
+      float specks=plankton(p,0.)+.7*plankton(p,1.)+.5*plankton(p,2.);
+      float ray=atan(uv.x-.79,uv.y+.3);
+      float beams=pow(.5+.5*sin(ray*27.+sin(ray*10.+time*.48)+time*.28),5.)*(1.-uv.y);
+      col*=1.+shine+energy*.07;
+      col+=vec3(.48,.93,1.)*(specks*(.64+energy*.28)+beams*.12+max(0.,shine)*.22);
+      gl_FragColor=vec4(col,1.);
     }`,
   );
   gl.linkProgram(program);
@@ -58,11 +89,13 @@ export async function water(canvas, image, audio, peaks, peak, reduced) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
   const loc = (name) => gl.getUniformLocation(program, name);
   const u = Object.fromEntries(
-    ["crop", "offset", "cursor", "ratio", "time", "age", "energy"].map((k) => [
-      k,
-      loc(k),
-    ]),
+    ["crop", "offset", "rings[0]", "ratio", "time", "depth", "energy"].map(
+      (k) => [k, loc(k)],
+    ),
   );
+  const rings = new Float32Array(18).fill(-1000);
+  const ocean = document.querySelector(".ocean");
+  let index = 0;
   let last = -5000,
     frame = 0,
     energy = 0,
@@ -104,7 +137,7 @@ export async function water(canvas, image, audio, peaks, peak, reduced) {
       return;
     }
     prev = now;
-    const age = (now - last) / 1000;
+
     const level = (peaks[Math.floor(audio.currentTime * 12)] || 0) / peak;
     energy +=
       ((audio.paused
@@ -113,30 +146,28 @@ export async function water(canvas, image, audio, peaks, peak, reduced) {
           (document.body.classList.contains("deep") ? 2.4 : 1)) -
         energy) *
       0.18;
-    if (age > 3 && audio.paused && energy < 0.005) {
-      canvas.style.opacity = 0;
-      return;
-    }
     canvas.style.opacity = 1;
     gl.uniform1f(u.time, now * 0.001);
-    gl.uniform1f(u.age, Math.max(age, 0));
+    gl.uniform3fv(u["rings[0]"], rings);
+    gl.uniform1f(u.depth, Number(ocean.dataset.depth || 0));
     gl.uniform1f(u.energy, energy);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     start();
   }
   function ripple(e) {
-    if (
-      e.target.closest("button,a,input,dialog") ||
-      e.clientY > canvas.clientHeight
-    )
+    if (!document.body.classList.contains("deep") || !ocean.contains(e.target))
       return;
-    if (e.type === "pointermove" && performance.now() - last < 550) return;
+    if (e.type === "pointermove" && performance.now() - last < 100) return;
     last = performance.now();
-    gl.uniform2f(
-      u.cursor,
-      e.clientX / canvas.clientWidth,
-      e.clientY / canvas.clientHeight,
+    rings.set(
+      [
+        e.clientX / canvas.clientWidth,
+        e.clientY / canvas.clientHeight,
+        last * 0.001,
+      ],
+      index * 3,
     );
+    index = (index + 1) % 6;
     start();
   }
   new ResizeObserver(resize).observe(image);
