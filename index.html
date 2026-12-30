@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#021317" />
+    <title>Undertow — Nera / Low Tide Records</title>
+    <meta
+      name="description"
+      content="Hear Undertow by Nera. An interactive electronic single from Low Tide Records."
+    />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="preload" as="image" href="./cover.jpg" />
+  </head>
+  <body>
+    <img
+      class="art"
+      src="./cover.jpg"
+      alt="Undertow cover. A lone figure suspended upside down in a column of turquoise water."
+    />
+    <canvas aria-hidden="true"></canvas>
+    <div class="shade"></div>
+    <main>
+      <header>
+        <div class="brand">
+          <img src="./mark.svg" alt="" />Low Tide<span>™</span>
+        </div>
+        <nav>
+          <button id="credits">Credits <i data-lucide="plus"></i></button
+          ><button id="share">
+            Share <i data-lucide="arrow-up-right"></i>
+          </button>
+        </nav>
+      </header>
+      <section class="identity">
+        <div class="meta">
+          <b></b> Out now <em></em> Single <em></em> LT–001
+        </div>
+        <h1>UNDERTOW</h1>
+        <div class="artist">NERA</div>
+      </section>
+      <section class="deck" aria-label="Music player">
+        <div class="controls">
+          <button id="play" aria-label="Play">
+            <i data-lucide="play"></i>
+          </button>
+          <time id="elapsed">0:00</time>
+          <div class="timeline">
+            <svg id="bars" preserveAspectRatio="none" aria-hidden="true"></svg
+            ><input
+              id="seek"
+              aria-label="Seek"
+              type="range"
+              min="0"
+              max="114"
+              step="any"
+              value="0"
+            />
+          </div>
+          <time id="duration">1:54</time>
+          <button id="loop" aria-label="Repeat track" aria-pressed="false">
+            <i data-lucide="repeat"></i>
+          </button>
+          <button id="sound" aria-label="Mute">
+            <i data-lucide="volume-2"></i>
+          </button>
+        </div>
+        <footer>
+          <a href="./Undertow.mp3" download
+            ><i data-lucide="arrow-down-to-line"></i> Download MP3</a
+          >
+          <button id="immerse" aria-pressed="false">
+            <i data-lucide="scan"></i><span>Immersive mode</span>
+          </button>
+          <div class="catalog">
+            ℗ 2026 LOW TIDE RECORDS
+            <div class="barcode"></div>
+          </div>
+        </footer>
+      </section>
+    </main>
+    <audio preload="metadata" src="./Undertow.mp3"></audio>
+    <dialog aria-labelledby="heading">
+      <button id="close" aria-label="Close"><i data-lucide="x"></i></button>
+      <div class="meta">LT–001 / NERA</div>
+      <h2 id="heading">UNDERTOW</h2>
+      <div id="details">
+        <p>
+          A two-step rhythm under a wash of synths. Put on headphones and move
+          across the water as you listen.
+        </p>
+        <dl>
+          <dt>Artist</dt>
+          <dd>Nera</dd>
+          <dt>Label</dt>
+          <dd>Low Tide Records</dd>
+          <dt>Design & direction</dt>
+          <dd>Veer Hooda</dd>
+          <dt>Music</dt>
+          <dd>OpenAI Sound</dd>
+          <dt>Cover</dt>
+          <dd>OpenAI ImageGen</dd>
+        </dl>
+        <a href="./cover.jpg" download="Undertow-cover.jpg"
+          >Download artwork <i data-lucide="download"></i
+        ></a>
+      </div>
+      <div id="links" hidden>
+        <button id="copy">Copy link <i data-lucide="link"></i></button>
+        <a id="mail">Email <i data-lucide="mail"></i></a>
+        <a id="wa" target="_blank" rel="noopener noreferrer"
+          >WhatsApp <i data-lucide="arrow-up-right"></i
+        ></a>
+      </div>
+    </dialog>
+    <div role="status"></div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

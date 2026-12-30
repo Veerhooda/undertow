@@ -1,0 +1,24 @@
+# Undertow
+
+[Listen to the single](https://veerhooda.github.io/undertow/)
+
+A mobile-first release page for a fictional artist, Nera, on Low Tide Records. Play the full 1:54 instrumental, scrub through its waveform, loop it, download the MP3 or artwork, and share a link. No sign-in or streaming subscription needed.
+
+![Undertow cover](public/cover.jpg)
+
+## Run locally
+
+Use Node.js 22.12+ and npm. Run `npm ci` followed by `npm run dev`. Open the URL printed by Vite. For a production check, run `npm run build` and then `npm run preview`. The static site in `dist/` uses relative paths.
+
+## Listening notes
+
+- Tap the water or move the pointer to send a ripple through the cover. Immersive mode clears the type and increases the refraction. Escape brings the interface back.
+- Space toggles playback from the page. Tab to the waveform and use the arrow keys to seek. Reduced-motion settings keep the cover still.
+- The waveform uses 12 RMS samples per second measured from the MP3 with FFmpeg and Python. The WebGL fragment shader reads those same levels at the playhead. A regular image stays underneath if WebGL is unavailable.
+- The artwork fills the screen on desktop. On a phone the crop follows the dancer, with the timeline above the transport for easier scrubbing.
+
+## Production
+
+Built with Codex, vanilla JavaScript, Vite, GSAP, Lucide and WebGL. Fontsource serves Anton, Manrope and IBM Plex Mono locally. The instrumental and cover were generated for this concept with OpenAI Sound and ImageGen respectively.
+
+Next I’d add a release editor that generates the waveform and lets a label set separate desktop and phone focal points for each new cover.
